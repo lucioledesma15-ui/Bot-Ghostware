@@ -1,0 +1,68 @@
+{
+  "categorias": {
+    "CS2":           {"emoji": "🔫", "descripcion": "Productos para Counter-Strike 2", "imagen": "", "thumbnail": ""},
+    "GTA V / FiveM": {"emoji": "🚗", "descripcion": "Productos para GTA V y FiveM",    "imagen": "", "thumbnail": ""},
+    "Rob Run":       {"emoji": "🏃", "descripcion": "Productos para Rob Run",          "imagen": "", "thumbnail": ""},
+    "Rust":          {"emoji": "🪓", "descripcion": "Productos para Rust",             "imagen": "", "thumbnail": ""},
+    "Blood Strike":  {"emoji": "🩸", "descripcion": "Productos para Blood Strike",     "imagen": "", "thumbnail": ""},
+    "MTA":           {"emoji": "🌆", "descripcion": "Productos para MTA",              "imagen": "", "thumbnail": ""}
+  },
+  "productos": [
+    {
+      "id": "nixware", "nombre": "Nixware", "categoria": "CS2",
+      "etiqueta": "🔥 Más vendido",
+      "descripcion": "Descripción de Nixware. Editá este texto en productos.json.",
+      "caracteristicas": ["Característica 1", "Característica 2", "Característica 3"],
+      "imagen": "", "thumbnail": "", "galeria": ["", "", ""],
+      "stock": 10,
+      "planes": [
+        {"nombre": "1 Día", "precio": 5},
+        {"nombre": "1 Semana", "precio": 10},
+        {"nombre": "1 Mes", "precio": 25}
+      ]
+    },
+    {
+      "id": "midnight", "nombre": "Midnight", "categoria": "CS2",
+      "etiqueta": "⭐ Premium",
+      "descripcion": "Descripción de Midnight. Editá este texto en productos.json.",
+      "caracteristicas": ["Característica 1", "Característica 2"],
+      "imagen": "", "thumbnail": "", "galeria": [],
+      "stock": 10,
+      "planes": [
+        {"nombre": "1 Día", "precio": 10},
+        {"nombre": "1 Semana", "precio": 20},
+        {"nombre": "1 Mes", "precio": 45}
+      ]
+    },
+    {
+      "id": "gta-producto", "nombre": "Producto GTA V", "categoria": "GTA V / FiveM",
+      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
+      "imagen": "", "thumbnail": "", "galeria": [], "stock": 5,
+      "planes": [{"nombre": "1 Semana", "precio": 12}, {"nombre": "1 Mes", "precio": 30}]
+    },
+    {
+      "id": "robrun-external", "nombre": "RobRun External", "categoria": "Rob Run",
+      "etiqueta": "🆕 Nuevo", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
+      "imagen": "", "thumbnail": "", "galeria": [], "stock": 20,
+      "planes": [{"nombre": "1 Día", "precio": 3}, {"nombre": "1 Semana", "precio": 8}, {"nombre": "1 Mes", "precio": 20}]
+    },
+    {
+      "id": "rust-producto", "nombre": "Producto Rust", "categoria": "Rust",
+      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
+      "imagen": "", "thumbnail": "", "galeria": [], "stock": 5,
+      "planes": [{"nombre": "1 Semana", "precio": 15}, {"nombre": "1 Mes", "precio": 40}]
+    },
+    {
+      "id": "bs-producto", "nombre": "Producto Blood Strike", "categoria": "Blood Strike",
+      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
+      "imagen": "", "thumbnail": "", "galeria": [], "stock": 0,
+      "planes": [{"nombre": "1 Semana", "precio": 9}, {"nombre": "1 Mes", "precio": 22}]
+    },
+    {
+      "id": "mta-producto", "nombre": "Producto MTA", "categoria": "MTA",
+      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
+      "imagen": "", "thumbnail": "", "galeria": [], "stock": 8,
+      "planes": [{"nombre": "1 Mes", "precio": 10}, {"nombre": "Lifetime", "precio": 25}]
+    }
+  ]
+}

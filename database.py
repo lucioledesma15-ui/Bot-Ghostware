@@ -1,0 +1,305 @@
+"""
+database.py — Persistencia en archivos JSON para el bot de GhostWare.
+
+Archivos que maneja:
+  config.json     -> IDs, token, datos de pago (lo editás vos a mano)
+  productos.json  -> categorías, productos, planes, precios y stock
+  cupones.json    -> cupones de descuento
+  data/carts.json -> carritos + "estado" de navegación de cada usuario (persistente)
+  data/tickets.json -> tickets abiertos/cerrados y ventas confirmadas
+
+Las escrituras son atómicas (se escribe a un .tmp y se reemplaza) para que
+un corte de luz o un crash no te deje el JSON a medias.
+"""
+import json
+import os
+import time
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+PRODUCTOS_PATH = os.path.join(BASE_DIR, "productos.json")
+CUPONES_PATH = os.path.join(BASE_DIR, "cupones.json")
+CARTS_PATH = os.path.join(DATA_DIR, "carts.json")
+TICKETS_PATH = os.path.join(DATA_DIR, "tickets.json")
+
+
+# --------------------------------------------------------------------------- #
+# Helpers de bajo nivel
+# --------------------------------------------------------------------------- #
+def _read(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def _write(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def load_config():
+    """Se lee en cada uso, así podés editar config.json sin reiniciar el bot."""
+    return _read(CONFIG_PATH, {})
+
+
+# --------------------------------------------------------------------------- #
+# Productos y stock
+# --------------------------------------------------------------------------- #
+def cargar_productos():
+    return _read(PRODUCTOS_PATH, {"categorias": {}, "productos": []})
+
+
+def categorias():
+    return cargar_productos().get("categorias", {})
+
+
+def todos_los_productos():
+    return cargar_productos().get("productos", [])
+
+
+def productos_de(categoria):
+    return [p for p in todos_los_productos() if p["categoria"] == categoria]
+
+
+def get_producto(pid):
+    return next((p for p in todos_los_productos() if p["id"] == pid), None)
+
+
+def get_plan(producto, nombre_plan):
+    return next((pl for pl in producto["planes"] if pl["nombre"] == nombre_plan), None)
+
+
+def precio_minimo(producto):
+    return min(pl["precio"] for pl in producto["planes"])
+
+
+def set_stock(pid, cantidad):
+    data = cargar_productos()
+    for p in data["productos"]:
+        if p["id"] == pid:
+            p["stock"] = max(0, int(cantidad))
+            _write(PRODUCTOS_PATH, data)
+            return True
+    return False
+
+
+def restar_stock(pid, cantidad=1):
+    p = get_producto(pid)
+    if p:
+        set_stock(pid, p["stock"] - cantidad)
+
+
+# --------------------------------------------------------------------------- #
+# Cupones
+# --------------------------------------------------------------------------- #
+def listar_cupones():
+    return _read(CUPONES_PATH, {})
+
+
+def get_cupon(codigo):
+    return listar_cupones().get(codigo.strip().upper())
+
+
+def crear_cupon(codigo, porcentaje):
+    cupones = listar_cupones()
+    cupones[codigo.strip().upper()] = {"porcentaje": int(porcentaje)}
+    _write(CUPONES_PATH, cupones)
+
+
+def borrar_cupon(codigo):
+    cupones = listar_cupones()
+    if codigo.strip().upper() in cupones:
+        del cupones[codigo.strip().upper()]
+        _write(CUPONES_PATH, cupones)
+        return True
+    return False
+
+
+# --------------------------------------------------------------------------- #
+# Carritos y estado de navegación
+# --------------------------------------------------------------------------- #
+# estado ∈ {"menu", "producto", "carrito", "pago"}
+def _cart_vacio():
+    return {"items": [], "cupon": None, "estado": "menu"}
+
+
+def get_cart(uid):
+    return _read(CARTS_PATH, {}).get(str(uid), _cart_vacio())
+
+
+def _save_cart(uid, cart):
+    carts = _read(CARTS_PATH, {})
+    carts[str(uid)] = cart
+    _write(CARTS_PATH, carts)
+
+
+def set_estado(uid, estado):
+    cart = get_cart(uid)
+    cart["estado"] = estado
+    _save_cart(uid, cart)
+
+
+def add_to_cart(uid, pid, plan_nombre):
+    cart = get_cart(uid)
+    for it in cart["items"]:
+        if it["pid"] == pid and it["plan"] == plan_nombre:
+            it["cantidad"] += 1
+            break
+    else:
+        cart["items"].append({"pid": pid, "plan": plan_nombre, "cantidad": 1})
+    cart["estado"] = "carrito"
+    _save_cart(uid, cart)
+
+
+def set_cupon(uid, codigo):
+    cart = get_cart(uid)
+    cart["cupon"] = codigo.strip().upper() if codigo else None
+    _save_cart(uid, cart)
+
+
+def clear_cart(uid):
+    _save_cart(uid, _cart_vacio())
+
+
+def calcular(uid):
+    """Devuelve las líneas del carrito con precios ACTUALES y los totales."""
+    cart = get_cart(uid)
+    lines = []
+    for it in cart["items"]:
+        p = get_producto(it["pid"])
+        if not p:
+            continue
+        pl = get_plan(p, it["plan"])
+        if not pl:
+            continue
+        lines.append({
+            "pid": p["id"], "nombre": p["nombre"], "plan": pl["nombre"],
+            "cantidad": it["cantidad"], "precio": pl["precio"],
+        })
+    subtotal = sum(l["precio"] * l["cantidad"] for l in lines)
+
+    codigo, pct = cart.get("cupon"), 0
+    if codigo:
+        cup = get_cupon(codigo)
+        if cup:
+            pct = cup["porcentaje"]
+        else:
+            codigo = None  # el cupón fue borrado por un admin
+    descuento = round(subtotal * pct / 100, 2)
+    return {
+        "lines": lines, "subtotal": subtotal, "cupon": codigo,
+        "porcentaje": pct, "descuento": descuento,
+        "total": round(subtotal - descuento, 2),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Tickets
+# --------------------------------------------------------------------------- #
+def _tdata():
+    return _read(TICKETS_PATH, {"counter": 0, "tickets": {}})
+
+
+def crear_ticket(channel_id, user_id, tipo):
+    d = _tdata()
+    d["counter"] += 1
+    t = {
+        "numero": d["counter"], "channel_id": channel_id, "user_id": user_id,
+        "tipo": tipo, "estado": "open", "creado": int(time.time()),
+        "reclamado_por": None, "metodo": None, "pagado": False,
+        "items": [], "total": 0,
+    }
+    d["tickets"][str(channel_id)] = t
+    _write(TICKETS_PATH, d)
+    return t
+
+
+def get_ticket(channel_id):
+    return _tdata()["tickets"].get(str(channel_id))
+
+
+def update_ticket(channel_id, **campos):
+    d = _tdata()
+    t = d["tickets"].get(str(channel_id))
+    if t:
+        t.update(campos)
+        _write(TICKETS_PATH, d)
+    return t
+
+
+def ticket_abierto_de(user_id, tipo):
+    for t in _tdata()["tickets"].values():
+        if t["user_id"] == user_id and t["tipo"] == tipo and t["estado"] == "open":
+            return t
+    return None
+
+
+def stats():
+    ts = list(_tdata()["tickets"].values())
+    ventas = [t for t in ts if t.get("pagado")]
+    return {
+        "total": len(ts),
+        "abiertos": sum(1 for t in ts if t["estado"] == "open"),
+        "cerrados": sum(1 for t in ts if t["estado"] == "closed"),
+        "buy": sum(1 for t in ts if t["tipo"] == "buy"),
+        "support": sum(1 for t in ts if t["tipo"] == "support"),
+        "hwid": sum(1 for t in ts if t["tipo"] == "hwid"),
+        "ventas": len(ventas),
+        "ingresos": round(sum(t.get("total", 0) for t in ventas), 2),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Imágenes (se cargan con /admin_imagen, sin tocar los JSON a mano)
+# --------------------------------------------------------------------------- #
+def set_config_imagen(clave, url):
+    cfg = _read(CONFIG_PATH, {})
+    cfg.setdefault("imagenes", {})[clave] = url
+    _write(CONFIG_PATH, cfg)
+
+
+def set_pago_imagen(metodo, url):
+    cfg = _read(CONFIG_PATH, {})
+    if metodo not in cfg.get("pagos", {}):
+        return False
+    cfg["pagos"][metodo]["imagen"] = url
+    _write(CONFIG_PATH, cfg)
+    return True
+
+
+def set_producto_campo(pid, campo, valor):
+    data = cargar_productos()
+    for p in data["productos"]:
+        if p["id"] == pid:
+            p[campo] = valor
+            _write(PRODUCTOS_PATH, data)
+            return True
+    return False
+
+
+def add_galeria(pid, url):
+    data = cargar_productos()
+    for p in data["productos"]:
+        if p["id"] == pid:
+            g = [u for u in p.get("galeria", []) if u]
+            g.append(url)
+            p["galeria"] = g[:3]  # imagen principal + 3 = cuadrícula de 4
+            _write(PRODUCTOS_PATH, data)
+            return True
+    return False
+
+
+def set_categoria_campo(cat, campo, valor):
+    data = cargar_productos()
+    if cat in data["categorias"]:
+        data["categorias"][cat][campo] = valor
+        _write(PRODUCTOS_PATH, data)
+        return True
+    return False
