@@ -1,0 +1,18 @@
+{
+  "1400634017203753071": {
+    "items": [
+      {
+        "pid": "mta-producto",
+        "plan": "Lifetime",
+        "cantidad": 1
+      },
+      {
+        "pid": "gta-producto",
+        "plan": "1 Semana",
+        "cantidad": 1
+      }
+    ],
+    "cupon": null,
+    "estado": "pago"
+  }
+}

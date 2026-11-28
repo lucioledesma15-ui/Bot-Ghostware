@@ -1,0 +1,36 @@
+{
+  "counter": 1,
+  "tickets": {
+    "1576121184729432234": {
+      "numero": 1,
+      "channel_id": 1576121184729432234,
+      "user_id": 1400634017203753071,
+      "tipo": "buy",
+      "estado": "open",
+      "creado": 1795846973,
+      "reclamado_por": null,
+      "metodo": "Mercado Pago",
+      "pagado": false,
+      "items": [
+        {
+          "pid": "mta-producto",
+          "nombre": "Producto MTA",
+          "plan": "Lifetime",
+          "cantidad": 1,
+          "precio": 25
+        },
+        {
+          "pid": "gta-producto",
+          "nombre": "Producto GTA V",
+          "plan": "1 Semana",
+          "cantidad": 1,
+          "precio": 12
+        }
+      ],
+      "total": 37.0,
+      "subtotal": 37,
+      "cupon": null,
+      "porcentaje": 0
+    }
+  }
+}
