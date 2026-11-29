@@ -1,68 +1,845 @@
 {
   "categorias": {
-    "CS2":           {"emoji": "🔫", "descripcion": "Productos para Counter-Strike 2", "imagen": "", "thumbnail": ""},
-    "GTA V / FiveM": {"emoji": "🚗", "descripcion": "Productos para GTA V y FiveM",    "imagen": "", "thumbnail": ""},
-    "Rob Run":       {"emoji": "🏃", "descripcion": "Productos para Rob Run",          "imagen": "", "thumbnail": ""},
-    "Rust":          {"emoji": "🪓", "descripcion": "Productos para Rust",             "imagen": "", "thumbnail": ""},
-    "Blood Strike":  {"emoji": "🩸", "descripcion": "Productos para Blood Strike",     "imagen": "", "thumbnail": ""},
-    "MTA":           {"emoji": "🌆", "descripcion": "Productos para MTA",              "imagen": "", "thumbnail": ""}
+    "CUENTAS": {
+      "emoji": "🔑",
+      "descripcion": "Cuentas y servicios",
+      "imagen": "",
+      "thumbnail": ""
+    },
+    "COUNTER STRIKE": {
+      "emoji": "👾",
+      "descripcion": "Productos para Counter-Strike 2",
+      "imagen": "https://i.postimg.cc/65Hs10R2/Banner_CS2.png",
+      "thumbnail": ""
+    },
+    "GTA / FIVEM": {
+      "emoji": "🚗",
+      "descripcion": "Productos para GTA V y FiveM",
+      "imagen": "https://i.postimg.cc/pLkvLLNq/Banner-FIVEM-GTAV.png",
+      "thumbnail": ""
+    },
+    "ROB RUN": {
+      "emoji": "🦩",
+      "descripcion": "Productos para Rob Run",
+      "imagen": "https://i.postimg.cc/HLnGbPkv/Banner-ROB-RUN.png",
+      "thumbnail": ""
+    },
+    "RUST": {
+      "emoji": "⚙️",
+      "descripcion": "Productos para Rust",
+      "imagen": "https://i.postimg.cc/bJ5B0zBS/Banner-RUST.png",
+      "thumbnail": ""
+    },
+    "BLOOD STRIKE": {
+      "emoji": "🩸",
+      "descripcion": "Productos para Blood Strike",
+      "imagen": "https://i.postimg.cc/q7vty0nd/Banner-BLOOD-STRIKE.png",
+      "thumbnail": ""
+    },
+    "MTA": {
+      "emoji": "🚦",
+      "descripcion": "Productos para MTA",
+      "imagen": "https://i.postimg.cc/hvL4N3xp/Banner-MTA.png",
+      "thumbnail": ""
+    }
   },
   "productos": [
     {
-      "id": "nixware", "nombre": "Nixware", "categoria": "CS2",
-      "etiqueta": "🔥 Más vendido",
-      "descripcion": "Descripción de Nixware. Editá este texto en productos.json.",
-      "caracteristicas": ["Característica 1", "Característica 2", "Característica 3"],
-      "imagen": "", "thumbnail": "", "galeria": ["", "", ""],
-      "stock": 10,
+      "id": "rockstar",
+      "nombre": "Cuenta Rockstar (FiveM)",
+      "categoria": "CUENTAS",
+      "etiqueta": "FULL ACCESS",
+      "descripcion": "Cuenta de Rockstar Fresh lista para jugar FIVEM. Incluye acceso completo al correo y contraseña.",
+      "caracteristicas": ["Full Access", "Sin Ban", "Entrega Inmediata"],
+      "imagen": "",
+      "stock": 50,
       "planes": [
-        {"nombre": "1 Día", "precio": 5},
-        {"nombre": "1 Semana", "precio": 10},
-        {"nombre": "1 Mes", "precio": 25}
+        { "nombre": "Unidad", "precio_usd": 3.50, "precio_ars": 4200 }
       ]
     },
     {
-      "id": "midnight", "nombre": "Midnight", "categoria": "CS2",
-      "etiqueta": "⭐ Premium",
-      "descripcion": "Descripción de Midnight. Editá este texto en productos.json.",
-      "caracteristicas": ["Característica 1", "Característica 2"],
-      "imagen": "", "thumbnail": "", "galeria": [],
-      "stock": 10,
+      "id": "steam",
+      "nombre": "Cuenta Steam",
+      "categoria": "CUENTAS",
+      "etiqueta": "FULL ACCESS",
+      "descripcion": "Cuenta de Steam básica, ideal para empezar. Incluye acceso al correo.",
+      "caracteristicas": ["Full Access", "Cuenta Limpia"],
+      "imagen": "",
+      "stock": 100,
       "planes": [
-        {"nombre": "1 Día", "precio": 10},
-        {"nombre": "1 Semana", "precio": 20},
-        {"nombre": "1 Mes", "precio": 45}
+        { "nombre": "Unidad", "precio_usd": 3.00, "precio_ars": 3600 }
       ]
     },
     {
-      "id": "gta-producto", "nombre": "Producto GTA V", "categoria": "GTA V / FiveM",
-      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
-      "imagen": "", "thumbnail": "", "galeria": [], "stock": 5,
-      "planes": [{"nombre": "1 Semana", "precio": 12}, {"nombre": "1 Mes", "precio": 30}]
+      "id": "discord",
+      "nombre": "Cuenta Discord",
+      "categoria": "CUENTAS",
+      "etiqueta": "FULL ACCESS",
+      "descripcion": "Cuenta de Discord con antigüedad. Incluye número de teléfono verificado.",
+      "caracteristicas": ["Full Access", "Incluye Teléfono"],
+      "imagen": "",
+      "stock": 30,
+      "planes": [
+        { "nombre": "Básica", "precio_usd": 3.00, "precio_ars": 3600 },
+        { "nombre": "3 Meses Antigüedad", "precio_usd": 6.00, "precio_ars": 7200 },
+        { "nombre": "Cuenta 2023", "precio_usd": 9.00, "precio_ars": 10800 }
+      ]
     },
     {
-      "id": "robrun-external", "nombre": "RobRun External", "categoria": "Rob Run",
-      "etiqueta": "🆕 Nuevo", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
-      "imagen": "", "thumbnail": "", "galeria": [], "stock": 20,
-      "planes": [{"nombre": "1 Día", "precio": 3}, {"nombre": "1 Semana", "precio": 8}, {"nombre": "1 Mes", "precio": 20}]
+      "id": "ipvanish-vpn",
+      "nombre": "IPVanish VPN",
+      "categoria": "CUENTAS",
+      "etiqueta": "PREMIUM",
+      "descripcion": "Cuenta IPVANISH VPN Premium NFA. (Mail : Contraseña).",
+      "caracteristicas": ["Premium", "NFA", "Soporte 24/7"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "Unidad", "precio_usd": 6.50, "precio_ars": 7800 }
+      ]
     },
     {
-      "id": "rust-producto", "nombre": "Producto Rust", "categoria": "Rust",
-      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
-      "imagen": "", "thumbnail": "", "galeria": [], "stock": 5,
-      "planes": [{"nombre": "1 Semana", "precio": 15}, {"nombre": "1 Mes", "precio": 40}]
+      "id": "nord-vpn",
+      "nombre": "Nord VPN",
+      "categoria": "CUENTAS",
+      "etiqueta": "PREMIUM",
+      "descripcion": "Cuenta NORD VPN Premium NFA. (Mail : Contraseña).",
+      "caracteristicas": ["Premium", "NFA", "Alta Velocidad"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "Unidad", "precio_usd": 8.00, "precio_ars": 9600 }
+      ]
     },
     {
-      "id": "bs-producto", "nombre": "Producto Blood Strike", "categoria": "Blood Strike",
-      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
-      "imagen": "", "thumbnail": "", "galeria": [], "stock": 0,
-      "planes": [{"nombre": "1 Semana", "precio": 9}, {"nombre": "1 Mes", "precio": 22}]
+      "id": "cs2-accounts",
+      "nombre": "Cuentas CS2 NFA",
+      "categoria": "CUENTAS",
+      "etiqueta": "NFA",
+      "descripcion": "Cuentas de Counter-Strike 2 NFA. Prime, Premier, Medallas, Elo.",
+      "caracteristicas": ["Prime / Premier", "Medallas", "Entrega Inmediata"],
+      "imagen": "",
+      "stock": 200,
+      "planes": [
+        { "nombre": "NFA Prime", "precio_usd": 3.50, "precio_ars": 4200 },
+        { "nombre": "NFA Premier", "precio_usd": 4.50, "precio_ars": 5400 },
+        { "nombre": "NFA Premier + 10 Medallas", "precio_usd": 7.50, "precio_ars": 9000 },
+        { "nombre": "NFA Premier + 15-20K ELO", "precio_usd": 9.00, "precio_ars": 10800 }
+      ]
     },
     {
-      "id": "mta-producto", "nombre": "Producto MTA", "categoria": "MTA",
-      "etiqueta": "", "descripcion": "Producto de ejemplo.", "caracteristicas": [],
-      "imagen": "", "thumbnail": "", "galeria": [], "stock": 8,
-      "planes": [{"nombre": "1 Mes", "precio": 10}, {"nombre": "Lifetime", "precio": 25}]
+      "id": "rust-accounts",
+      "nombre": "Cuentas Rust NFA",
+      "categoria": "CUENTAS",
+      "etiqueta": "NFA",
+      "descripcion": "Cuentas de Rust NFA. Login por token, con contraseña.",
+      "caracteristicas": ["NFA", "Entrega Inmediata"],
+      "imagen": "",
+      "stock": 50,
+      "planes": [
+        { "nombre": "Rust NFA", "precio_usd": 4.00, "precio_ars": 4800 },
+        { "nombre": "Rust +5 días inactividad", "precio_usd": 5.00, "precio_ars": 6000 },
+        { "nombre": "Rust 1000-2000 hrs", "precio_usd": 7.00, "precio_ars": 8400 }
+      ]
+    },
+    {
+      "id": "battlefield-6-account",
+      "nombre": "Cuenta Battlefield 6",
+      "categoria": "CUENTAS",
+      "etiqueta": "NFA",
+      "descripcion": "Cuenta de Battlefield 6 NFA. Incluye juego.",
+      "caracteristicas": ["NFA", "Incluye Juego"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "NFA", "precio_usd": 4.00, "precio_ars": 4800 }
+      ]
+    },
+    {
+      "id": "arc-raiders-accounts",
+      "nombre": "Cuentas Arc Raiders",
+      "categoria": "CUENTAS",
+      "etiqueta": "NFA",
+      "descripcion": "Cuentas de Arc Raiders NFA 0-99 horas.",
+      "caracteristicas": ["NFA", "0-99 horas"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "NFA 0-99 horas", "precio_usd": 6.00, "precio_ars": 7200 },
+        { "nombre": "NFA 15 días offline", "precio_usd": 8.00, "precio_ars": 9600 }
+      ]
+    },
+    {
+      "id": "dayz-account",
+      "nombre": "Cuenta DayZ",
+      "categoria": "CUENTAS",
+      "etiqueta": "NFA",
+      "descripcion": "Cuenta de DayZ NFA. Login por token.",
+      "caracteristicas": ["NFA", "Incluye Juego"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "NFA", "precio_usd": 4.00, "precio_ars": 4800 },
+        { "nombre": "NFA 15 días offline", "precio_usd": 6.00, "precio_ars": 7200 }
+      ]
+    },
+    {
+      "id": "valorant-accounts",
+      "nombre": "Cuentas Valorant",
+      "categoria": "CUENTAS",
+      "etiqueta": "NFA",
+      "descripcion": "Cuentas de Valorant NFA RANKED READY. Región LATA.",
+      "caracteristicas": ["NFA", "Ranked Ready", "LATAM"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "Unidad", "precio_usd": 5.00, "precio_ars": 6000 }
+      ]
+    },
+    {
+      "id": "nixware",
+      "nombre": "Nixware",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat de alto rendimiento para CS2. Ideal para HVH.",
+      "caracteristicas": ["Aimbot", "ESP", "HVH Ready"],
+      "imagen": "",
+      "stock": 30,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 5.00, "precio_ars": 6000 },
+        { "nombre": "1 Semana", "precio_usd": 10.00, "precio_ars": 12000 },
+        { "nombre": "1 Mes", "precio_usd": 25.00, "precio_ars": 30000 }
+      ]
+    },
+    {
+      "id": "midnight",
+      "nombre": "Midnight",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat Internal Premium. Máxima calidad y estabilidad.",
+      "caracteristicas": ["Internal", "Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 10.00, "precio_ars": 12000 },
+        { "nombre": "1 Semana", "precio_usd": 20.00, "precio_ars": 24000 },
+        { "nombre": "1 Mes", "precio_usd": 45.00, "precio_ars": 54000 }
+      ]
+    },
+    {
+      "id": "memesense",
+      "nombre": "Memesense",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat clásico para HVH. Muy popular.",
+      "caracteristicas": ["HVH", "Aimbot", "Skinchanger"],
+      "imagen": "",
+      "stock": 25,
+      "planes": [
+        { "nombre": "14 Días", "precio_usd": 6.50, "precio_ars": 7800 },
+        { "nombre": "31 Días", "precio_usd": 9.50, "precio_ars": 11400 },
+        { "nombre": "90 Días", "precio_usd": 20.00, "precio_ars": 24000 }
+      ]
+    },
+    {
+      "id": "predator",
+      "nombre": "Predator Systems",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat External con gran funcionalidad y fácil de usar.",
+      "caracteristicas": ["External", "Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 40,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 3.50, "precio_ars": 4200 },
+        { "nombre": "1 Semana", "precio_usd": 6.00, "precio_ars": 7200 },
+        { "nombre": "1 Mes", "precio_usd": 10.00, "precio_ars": 12000 },
+        { "nombre": "3 Meses", "precio_usd": 20.00, "precio_ars": 24000 }
+      ]
+    },
+    {
+      "id": "undetek-skinchanger",
+      "nombre": "Undetek Skinchanger",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "SKINCHANGER",
+      "descripcion": "Cambiador de Skins y Modelos para CS2. Seguridad verde.",
+      "caracteristicas": ["Skinchanger", "External", "Sin Hooks"],
+      "imagen": "",
+      "stock": 50,
+      "planes": [
+        { "nombre": "2 Semanas", "precio_usd": 5.50, "precio_ars": 6600 },
+        { "nombre": "1 Mes", "precio_usd": 10.00, "precio_ars": 12000 },
+        { "nombre": "3 Meses", "precio_usd": 24.00, "precio_ars": 28800 }
+      ]
+    },
+    {
+      "id": "neverlose",
+      "nombre": "Neverlose",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat premium de alto rendimiento para CS2.",
+      "caracteristicas": ["HVH", "Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 15.00, "precio_ars": 18000 },
+        { "nombre": "1 Mes", "precio_usd": 45.00, "precio_ars": 54000 }
+      ]
+    },
+    {
+      "id": "vanity",
+      "nombre": "Vanity",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para CS2 con aimbot y visuals.",
+      "caracteristicas": ["Aimbot", "ESP", "Skinchanger"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Mes", "precio_usd": 12.00, "precio_ars": 14400 }
+      ]
+    },
+    {
+      "id": "fecurity-cs2",
+      "nombre": "Fecurity CS2",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat external para CS2.",
+      "caracteristicas": ["External", "ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 6.00, "precio_ars": 7200 }
+      ]
+    },
+    {
+      "id": "kernaim-cs2",
+      "nombre": "Kernaim CS2",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat premium para CS2.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 15.00, "precio_ars": 18000 }
+      ]
+    },
+    {
+      "id": "plague-cs2",
+      "nombre": "Plague CS2",
+      "categoria": "COUNTER STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para CS2 con actualizaciones constantes.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 7.00, "precio_ars": 8400 }
+      ]
+    },
+    {
+      "id": "cherax",
+      "nombre": "Cherax",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "El mejor Mod Menu para GTA V Online.",
+      "caracteristicas": ["Standard", "Premium", "Lifetime"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "Standard (Vitalicio)", "precio_usd": 35.00, "precio_ars": 42000 },
+        { "nombre": "Premium (Vitalicio)", "precio_usd": 65.00, "precio_ars": 78000 }
+      ]
+    },
+    {
+      "id": "stand-mod-menu",
+      "nombre": "Stand Mod Menu",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Mod Menu premium para GTA V Online. Seguridad y estabilidad.",
+      "caracteristicas": ["Basic", "Regular", "Ultimate"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "Basic (Vitalicio)", "precio_usd": 18.00, "precio_ars": 21600 },
+        { "nombre": "Regular (Vitalicio)", "precio_usd": 32.00, "precio_ars": 38400 },
+        { "nombre": "Ultimate (Vitalicio)", "precio_usd": 68.00, "precio_ars": 81600 }
+      ]
+    },
+    {
+      "id": "ethereal-menu",
+      "nombre": "Ethereal Mod Menu",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "La herramienta definitiva para GTA V. Precio accesible.",
+      "caracteristicas": ["Enhanced", "Legacy", "Vitalicio"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "1 Mes", "precio_usd": 20.00, "precio_ars": 24000 },
+        { "nombre": "Lifetime", "precio_usd": 50.00, "precio_ars": 60000 }
+      ]
+    },
+    {
+      "id": "tz-project",
+      "nombre": "TZ Project",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Software PvP para FiveM.",
+      "caracteristicas": ["FiveM", "PvP"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 7.00, "precio_ars": 8400 },
+        { "nombre": "1 Semana", "precio_usd": 15.00, "precio_ars": 18000 }
+      ]
+    },
+    {
+      "id": "redengine-executor",
+      "nombre": "redENGINE Executor",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "El mejor ejecutor de FiveM Lua. Incluye Dumper y Aimbot.",
+      "caracteristicas": ["Executor", "Lua", "Aimbot"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 12.00, "precio_ars": 14400 },
+        { "nombre": "1 Mes", "precio_usd": 26.00, "precio_ars": 31200 }
+      ]
+    },
+    {
+      "id": "redengine-spoofer",
+      "nombre": "redENGINE Spoofer",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "SPOOFER",
+      "descripcion": "Spoofer para evitar baneos en FiveM.",
+      "caracteristicas": ["Spoofer", "HWID", "Anti-Ban"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 12.00, "precio_ars": 14400 }
+      ]
+    },
+    {
+      "id": "susano-fivem",
+      "nombre": "Susano FiveM",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Mod Menu para FiveM con Aim y ESP.",
+      "caracteristicas": ["FiveM", "Mod Menu"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "3 Días", "precio_usd": 9.00, "precio_ars": 10800 }
+      ]
+    },
+    {
+      "id": "eulen-fivem",
+      "nombre": "Eulen FiveM",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Ejecutor de Lua para FiveM con Aim y ESP.",
+      "caracteristicas": ["Executor", "Lua"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Mes", "precio_usd": 28.00, "precio_ars": 33600 }
+      ]
+    },
+    {
+      "id": "nexus-phaze",
+      "nombre": "Nexus / Phaze Menu",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Menú Premium para FiveM.",
+      "caracteristicas": ["Menu", "Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 8.00, "precio_ars": 9600 }
+      ]
+    },
+    {
+      "id": "lumia-menu",
+      "nombre": "Lumia Menu",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Menú Premium para FiveM.",
+      "caracteristicas": ["Menu", "Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 15.00, "precio_ars": 18000 }
+      ]
+    },
+    {
+      "id": "oviv-gta",
+      "nombre": "Oviv",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Mod Menu para GTA V.",
+      "caracteristicas": ["Mod Menu"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "Unidad", "precio_usd": 8.00, "precio_ars": 9600 }
+      ]
+    },
+    {
+      "id": "gta-account",
+      "nombre": "GTA Account (Online + Download)",
+      "categoria": "GTA / FIVEM",
+      "etiqueta": "CUENTA",
+      "descripcion": "Cuenta de GTA V con Online y juego base.",
+      "caracteristicas": ["Online", "Download"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "Unidad", "precio_usd": 16.00, "precio_ars": 19200 }
+      ]
+    },
+    {
+      "id": "robrun-saytus",
+      "nombre": "RobRun Saytus",
+      "categoria": "ROB RUN",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Rob Run con Aimbot y ESP. La mejor opción.",
+      "caracteristicas": ["Aimbot", "ESP", "Radar"],
+      "imagen": "",
+      "stock": 30,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 4.50, "precio_ars": 5400 },
+        { "nombre": "1 Semana", "precio_usd": 15.00, "precio_ars": 18000 },
+        { "nombre": "1 Mes", "precio_usd": 30.00, "precio_ars": 36000 },
+        { "nombre": "3 Meses", "precio_usd": 55.00, "precio_ars": 66000 }
+      ]
+    },
+    {
+      "id": "robrun-disconnect",
+      "nombre": "RobRun Disconnect",
+      "categoria": "ROB RUN",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Rob Run. Aimbot, ESP y World Visuals.",
+      "caracteristicas": ["Aimbot", "ESP", "Radar"],
+      "imagen": "",
+      "stock": 30,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 8.50, "precio_ars": 10200 },
+        { "nombre": "1 Semana", "precio_usd": 20.00, "precio_ars": 24000 },
+        { "nombre": "1 Mes", "precio_usd": 58.00, "precio_ars": 69600 }
+      ]
+    },
+    {
+      "id": "disconnect-rust",
+      "nombre": "Disconnect Rust",
+      "categoria": "RUST",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Rust con Aimbot y ESP.",
+      "caracteristicas": ["External", "ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 12.00, "precio_ars": 14400 }
+      ]
+    },
+    {
+      "id": "klar-rust",
+      "nombre": "Klar Rust",
+      "categoria": "RUST",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Rust.",
+      "caracteristicas": ["External", "ESP"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 12.00, "precio_ars": 14400 }
+      ]
+    },
+    {
+      "id": "bloodstrike-emulador",
+      "nombre": "BloodStrike Emulador",
+      "categoria": "BLOOD STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Blood Strike (Emulador).",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 6.00, "precio_ars": 7200 },
+        { "nombre": "1 Mes", "precio_usd": 18.00, "precio_ars": 21600 }
+      ]
+    },
+    {
+      "id": "bloodstrike-global",
+      "nombre": "BloodStrike Global",
+      "categoria": "BLOOD STRIKE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Blood Strike Global.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 11.00, "precio_ars": 13200 },
+        { "nombre": "1 Semana", "precio_usd": 25.00, "precio_ars": 30000 },
+        { "nombre": "1 Mes", "precio_usd": 70.00, "precio_ars": 84000 }
+      ]
+    },
+    {
+      "id": "oppressor-mta",
+      "nombre": "Oppressor MTA",
+      "categoria": "MTA",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para MTA (Multi Theft Auto).",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 15,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 3.00, "precio_ars": 3600 },
+        { "nombre": "1 Semana", "precio_usd": 9.00, "precio_ars": 10800 },
+        { "nombre": "1 Mes", "precio_usd": 22.00, "precio_ars": 26400 }
+      ]
+    },
+    {
+      "id": "crusader-r6",
+      "nombre": "Crusader R6",
+      "categoria": "RAINBOW SIX",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Rainbow Six Siege. El más usado.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 10.00, "precio_ars": 12000 }
+      ]
+    },
+    {
+      "id": "r6-unlock-all",
+      "nombre": "R6 Unlock All",
+      "categoria": "RAINBOW SIX",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Desbloquea todo en Rainbow Six Siege.",
+      "caracteristicas": ["Unlock All"],
+      "imagen": "",
+      "stock": 20,
+      "planes": [
+        { "nombre": "3 Días", "precio_usd": 9.00, "precio_ars": 10800 }
+      ]
+    },
+    {
+      "id": "wardogs-external",
+      "nombre": "Wardogs External",
+      "categoria": "WARDOS",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Wardogs.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 7.00, "precio_ars": 8400 },
+        { "nombre": "1 Semana", "precio_usd": 22.00, "precio_ars": 26400 },
+        { "nombre": "1 Mes", "precio_usd": 40.00, "precio_ars": 48000 }
+      ]
+    },
+    {
+      "id": "kernaim-wz",
+      "nombre": "Kernaim (MW4/WZ)",
+      "categoria": "CALL OF DUTY",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Call of Duty: Warzone y MW4.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 20.00, "precio_ars": 24000 }
+      ]
+    },
+    {
+      "id": "fecurity-wz",
+      "nombre": "Fecurity (MW4/Bo7)",
+      "categoria": "CALL OF DUTY",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Call of Duty: Warzone y MW4.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 12.00, "precio_ars": 14400 }
+      ]
+    },
+    {
+      "id": "dullwave-wz",
+      "nombre": "DullWave (MW4/WZ)",
+      "categoria": "CALL OF DUTY",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat económico para Warzone.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 7.00, "precio_ars": 8400 }
+      ]
+    },
+    {
+      "id": "disconnect-fortnite",
+      "nombre": "Disconnect Fortnite",
+      "categoria": "FORTNITE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Fortnite.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 13.00, "precio_ars": 15600 }
+      ]
+    },
+    {
+      "id": "klar-fortnite",
+      "nombre": "Klar Fortnite",
+      "categoria": "FORTNITE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Fortnite.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 12.00, "precio_ars": 14400 }
+      ]
+    },
+    {
+      "id": "dullwave-fortnite",
+      "nombre": "DullWave Fortnite",
+      "categoria": "FORTNITE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Fortnite.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 7.00, "precio_ars": 8400 }
+      ]
+    },
+    {
+      "id": "fecurity-fortnite",
+      "nombre": "Fecurity Fortnite",
+      "categoria": "FORTNITE",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Fortnite.",
+      "caracteristicas": ["Aimbot", "ESP"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 14.00, "precio_ars": 16800 }
+      ]
+    },
+    {
+      "id": "next-eft-lite",
+      "nombre": "Next Cheat EFT (LITE)",
+      "categoria": "TARKOV",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Escape from Tarkov (Lite).",
+      "caracteristicas": ["ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 6.00, "precio_ars": 7200 }
+      ]
+    },
+    {
+      "id": "next-eft-pro",
+      "nombre": "Next Cheat EFT (PRO)",
+      "categoria": "TARKOV",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Escape from Tarkov (Pro).",
+      "caracteristicas": ["ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 10.00, "precio_ars": 12000 }
+      ]
+    },
+    {
+      "id": "fecurity-eft",
+      "nombre": "Fecurity EFT",
+      "categoria": "TARKOV",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Escape from Tarkov.",
+      "caracteristicas": ["ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 6.00, "precio_ars": 7200 }
+      ]
+    },
+    {
+      "id": "kernaim-eft",
+      "nombre": "Kernaim EFT",
+      "categoria": "TARKOV",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat premium para Escape from Tarkov.",
+      "caracteristicas": ["ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Semana", "precio_usd": 55.00, "precio_ars": 66000 }
+      ]
+    },
+    {
+      "id": "klar-eft",
+      "nombre": "Klar EFT",
+      "categoria": "TARKOV",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para Escape from Tarkov.",
+      "caracteristicas": ["ESP", "Aimbot"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 16.00, "precio_ars": 19200 }
+      ]
+    },
+    {
+      "id": "eft-account",
+      "nombre": "EFT Account",
+      "categoria": "TARKOV",
+      "etiqueta": "CUENTA",
+      "descripcion": "Cuenta de Escape from Tarkov.",
+      "caracteristicas": ["Cuenta"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "Unidad", "precio_usd": 26.00, "precio_ars": 31200 }
+      ]
+    },
+    {
+      "id": "chroma-legit",
+      "nombre": "Chroma Legit (Full)",
+      "categoria": "OTROS",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Cheat para múltiples juegos. Modo Full con Skin Changer.",
+      "caracteristicas": ["ESP", "Aimbot", "Skin Changer"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 14.00, "precio_ars": 16800 },
+        { "nombre": "1 Semana", "precio_usd": 22.00, "precio_ars": 26400 },
+        { "nombre": "1 Mes", "precio_usd": 48.00, "precio_ars": 57600 }
+      ]
+    },
+    {
+      "id": "chroma-radar",
+      "nombre": "Chroma Radar",
+      "categoria": "OTROS",
+      "etiqueta": "UNDETECTED",
+      "descripcion": "Solo Radar para Chroma.",
+      "caracteristicas": ["Radar"],
+      "imagen": "",
+      "stock": 10,
+      "planes": [
+        { "nombre": "1 Día", "precio_usd": 5.00, "precio_ars": 6000 },
+        { "nombre": "1 Semana", "precio_usd": 9.00, "precio_ars": 10800 },
+        { "nombre": "1 Mes", "precio_usd": 14.00, "precio_ars": 16800 }
+      ]
     }
   ]
 }
