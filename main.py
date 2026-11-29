@@ -41,6 +41,8 @@ class GhostBot(commands.Bot):
 
     async def on_ready(self):
         logging.info("Conectado como %s (%s)", self.user, self.user.id)
+        await self.change_presence(status=discord.Status.online,
+                                   activity=discord.Game(name="GhostWare Store · /panel"))
 
 
 bot = GhostBot()
@@ -73,7 +75,7 @@ def staff_only():
 @staff_only()
 async def panel(interaction: discord.Interaction):
     await interaction.response.send_message("✅ Panel publicado.", ephemeral=True)
-    await interaction.channel.send(embed=views.panel_embed(), view=views.PanelView())
+    await views.send(interaction.channel, views.PanelView())
 
 
 @bot.tree.command(name="ticket_panel", description="Publica el panel de tickets (Comprar / Soporte / HWID)")
@@ -81,7 +83,7 @@ async def panel(interaction: discord.Interaction):
 @staff_only()
 async def ticket_panel(interaction: discord.Interaction):
     await interaction.response.send_message("✅ Panel de tickets publicado.", ephemeral=True)
-    await interaction.channel.send(embed=views.ticket_panel_embed(), view=views.TicketPanelView())
+    await views.send(interaction.channel, views.TicketPanelView())
 
 
 # --------------------------------------------------------------------------- #
@@ -91,17 +93,7 @@ async def ticket_panel(interaction: discord.Interaction):
 @app_commands.guild_only()
 @staff_only()
 async def stats(interaction: discord.Interaction):
-    s = db.stats()
-    e = views.make_embed("📊 Estadísticas de GhostWare", color=views.VIOLETA)
-    e.add_field(name="🎫 Tickets totales", value=s["total"])
-    e.add_field(name="🟢 Abiertos", value=s["abiertos"])
-    e.add_field(name="🔴 Cerrados", value=s["cerrados"])
-    e.add_field(name="🛒 Compra", value=s["buy"])
-    e.add_field(name="🎧 Soporte", value=s["support"])
-    e.add_field(name="🔑 HWID", value=s["hwid"])
-    e.add_field(name="💰 Ventas confirmadas", value=s["ventas"])
-    e.add_field(name="💵 Ingresos", value=views.money(s["ingresos"]))
-    await interaction.response.send_message(embed=e, ephemeral=True)
+    await views.reply(interaction, views.stats_screen(db.stats()))
 
 
 # --------------------------------------------------------------------------- #
@@ -141,7 +133,7 @@ async def admin_stock(interaction: discord.Interaction, producto: Optional[str] 
     lines = [f"{'🟢' if p['stock'] > 0 else '🔴'} **{p['nombre']}** ({p['categoria']}) — `{p['stock']}`"
              for p in prods]
     await interaction.response.send_message(
-        embed=views.make_embed("📦 Stock", "\n".join(lines) or "Sin productos."), ephemeral=True)
+        view=views.texto_screen("📦 Stock", "\n\n".join(lines) or "Sin productos."), ephemeral=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -163,8 +155,8 @@ async def admin_cupon(interaction: discord.Interaction, accion: app_commands.Cho
     a = accion.value
     if a == "listar":
         cup = db.listar_cupones()
-        txt = "\n".join(f"🎟️ `{c}` — {d['porcentaje']}%" for c, d in cup.items()) or "No hay cupones."
-        await interaction.response.send_message(embed=views.make_embed("🎟️ Cupones", txt), ephemeral=True)
+        txt = "\n\n".join(f"🎟️ `{c}` — **{d['porcentaje']}%**" for c, d in cup.items()) or "No hay cupones."
+        await interaction.response.send_message(view=views.texto_screen("🎟️ Cupones", txt), ephemeral=True)
     elif a == "crear":
         if not codigo or porcentaje is None:
             await interaction.response.send_message("Para crear necesito `codigo` y `porcentaje`.", ephemeral=True)
@@ -265,8 +257,22 @@ async def admin_imagen(interaction: discord.Interaction, destino: app_commands.C
     if not ok:
         await interaction.response.send_message("❌ No encontré ese producto/categoría/método.", ephemeral=True)
         return
-    e = views.make_embed("🖼️ Imagen actualizada", f"**{destino.name}**", views.VERDE, image=url if not limpiar else None)
-    await interaction.response.send_message(embed=e, ephemeral=True)
+    await interaction.response.send_message(
+        view=views.texto_screen("🖼️ Imagen actualizada", f"**{destino.name}**",
+                                imagen=None if limpiar else url), ephemeral=True)
+
+
+@bot.tree.command(name="admin_imagen_local",
+                  description="Usar las imágenes de la carpeta imagenes/ (borra los links de config.json)")
+@app_commands.guild_only()
+@staff_only()
+async def admin_imagen_local(interaction: discord.Interaction):
+    db.limpiar_imagenes_config()
+    await interaction.response.send_message(
+        view=views.texto_screen("🖼️ Imágenes locales activadas",
+                                "Los links de `config.json` se vaciaron.\n"
+                                "Ahora el bot usa los archivos de la carpeta `imagenes/`.\n"
+                                "Volvé a publicar `/panel` y `/ticket_panel`."), ephemeral=True)
 
 
 if __name__ == "__main__":

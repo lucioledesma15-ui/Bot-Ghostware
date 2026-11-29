@@ -1,28 +1,38 @@
 """
-views.py — Toda la interfaz del bot de GhostWare: embeds, botones, selects y modals.
+views.py — Interfaz de GhostWare (v4 · premium gamer).
 
-Flujo de compra (todo con botones, sin comandos de texto):
-  /panel  ->  Select de categorías  ->  botones de productos  ->  producto + select de plan
-          ->  "Agregar al Carrito"  ->  Carrito (cupón / vaciar / seguir comprando)
-          ->  "Pagar" crea el ticket privado  ->  método de pago  ->  Staff confirma pago
+Todo lo que ve el cliente son tarjetas (Components V2 de discord.py 2.6+):
+barra de color, banner del juego arriba, título en negrita-sans, citas con ">",
+tablas en bloques de código, medidores de stock ▰▰▰▱▱ y botones dentro de la tarjeta.
 
-Las vistas del panel y del ticket son PERSISTENTES (timeout=None + custom_id fijo),
-así siguen funcionando aunque reinicies el bot. Las vistas de navegación son efímeras
-(solo las ve el usuario) y el carrito se guarda en data/carts.json.
+IMÁGENES — cada imagen se resuelve así (la primera que exista):
+    1) un link https:// guardado en config.json / productos.json
+    2) un archivo de la carpeta  imagenes/   (el bot lo adjunta solo, sin hosting)
+Nombres que el bot busca solos en imagenes/:
+    logo · ghostware (banner general) · <slug de cada categoría>: cs2, gta-v-fivem,
+    rob-run, rust, blood-strike, mta · y por producto: el nombre que pongas en "imagen".
+
+Reglas de Discord que respeta este archivo:
+  • Un mensaje con tarjetas no lleva `content` ni `embeds` (los pings van en un texto aparte).
+  • Máx. 40 componentes y 4000 caracteres de texto por mensaje.
+  • Botones/selects persistentes con custom_id fijo (sobreviven a reinicios).
 """
 from __future__ import annotations
 
 import asyncio
 import io
+import os
 import re
 import time
+import unicodedata
 
 import discord
+from discord import ui
 
 import database as db
 
 # --------------------------------------------------------------------------- #
-# Estilo GhostWare
+# Identidad GhostWare
 # --------------------------------------------------------------------------- #
 VIOLETA = 0x8A2BE2
 VERDE = 0x00FF00
@@ -30,10 +40,12 @@ ROJO = 0xFF3B3B
 FOOTER = "GhostWare | Calidad Premium 24/7"
 
 TIPOS = {
-    "buy":     {"prefijo": "🛒-compra-",  "nombre": "Compra"},
-    "support": {"prefijo": "🎫-soporte-", "nombre": "Soporte"},
-    "hwid":    {"prefijo": "🔑-hwid-",    "nombre": "HWID Reset"},
+    "buy":     {"prefijo": "🛒-compra-",  "nombre": "Compra",     "emoji": "🛒"},
+    "support": {"prefijo": "🎫-soporte-", "nombre": "Soporte",    "emoji": "🎧"},
+    "hwid":    {"prefijo": "🔑-hwid-",    "nombre": "HWID Reset", "emoji": "🔑"},
 }
+
+PAGE_SIZE = 5  # productos por página (límite de 40 componentes por mensaje)
 
 
 def money(x) -> str:
@@ -41,54 +53,280 @@ def money(x) -> str:
     return f"${x:,.0f}" if x == int(x) else f"${x:,.2f}"
 
 
-def _url_ok(u) -> bool:
-    return isinstance(u, str) and u.startswith(("http://", "https://"))
+# --------------------------------------------------------------------------- #
+# Tipografía gamer: negrita-sans (𝗔𝗕𝗖), versalitas (ᴀʙᴄ), medidores
+# --------------------------------------------------------------------------- #
+def _mapa(mayus: int, minus: int, digitos: int) -> dict:
+    t = {}
+    for i in range(26):
+        t[ord("A") + i] = chr(mayus + i)
+        t[ord("a") + i] = chr(minus + i)
+    for i in range(10):
+        t[ord("0") + i] = chr(digitos + i)
+    return t
 
 
-LINEA = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬"
+_NEGRITA = _mapa(0x1D5D4, 0x1D5EE, 0x1D7EC)
+_VERSALITAS = dict(zip(map(ord, "abcdefghijklmnopqrstuvwxyz"), "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ"))
 
 
-def img(key: str):
-    # Link de imagen en config.json -> "imagenes" (None si está vacío o no es un link)
-    cfg = db.load_config()
-    u = (cfg.get("imagenes") or {}).get(key)
-    if not u and key == "logo":
-        u = cfg.get("logo_url")
-    return u if _url_ok(u) else None
+def neg(s: str) -> str:
+    """𝗡𝗲𝗴𝗿𝗶𝘁𝗮 𝘀𝗮𝗻𝘀 para títulos y etiquetas cortas (respeta las tildes)."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", s).translate(_NEGRITA))
+
+
+def sc(s: str) -> str:
+    """ᴠᴇʀsᴀʟɪᴛᴀs para subtítulos."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", s.lower()).translate(_VERSALITAS))
+
+
+def medidor(n: int, tope: int = 10) -> str:
+    llenos = max(0, min(tope, int(n)))
+    return "▰" * llenos + "▱" * (tope - llenos)
 
 
 def stock_txt(n: int) -> str:
     if n <= 0:
         return "🟥 **Agotado**"
     if n <= 3:
-        return f"🟧 **¡Últimas {n} unidades!**"
-    return f"🟩 **{n}** disponibles"
+        return f"🟧 {medidor(n)}  **¡Últimas {n}!**"
+    return f"🟩 {medidor(n)}  **{n}** en stock"
 
 
-def thumb_de_lineas(lines):
-    # Miniatura lateral del carrito/resumen: la del primer producto que tenga imagen
-    for l in lines:
-        p = db.get_producto(l["pid"])
-        if p:
-            u = p.get("thumbnail") or p.get("imagen")
-            if _url_ok(u):
-                return u
+def stock_corto(n: int) -> str:
+    return "🟥 Agotado" if n <= 0 else (f"🟧 ¡Últimas {n}!" if n <= 3 else f"🟩 {n} en stock")
+
+
+def cita(texto: str) -> str:
+    """Bloque de cita con barra a la izquierda."""
+    return "\n".join(f"> {l}" if l.strip() else ">" for l in texto.split("\n"))
+
+
+# --------------------------------------------------------------------------- #
+# Imágenes: link https:// o archivo local de imagenes/
+# --------------------------------------------------------------------------- #
+IMG_DIR = os.path.join(db.BASE_DIR, "imagenes")
+_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+_pendientes: list = []  # (ruta, nombre) de los archivos locales que usa la pantalla que se está armando
+GENERAL = "ghostware"   # imagenes/ghostware.* = banner general de la tienda
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def _url_ok(u) -> bool:
+    return isinstance(u, str) and u.startswith(("http://", "https://"))
+
+
+def _media_ok(u) -> bool:
+    return isinstance(u, str) and u.startswith(("http://", "https://", "attachment://"))
+
+
+def _buscar_local(nombre: str):
+    base = os.path.basename(str(nombre or ""))  # basename: nunca sale de la carpeta imagenes/
+    if not base:
+        return None
+    cand = [base] if os.path.splitext(base)[1].lower() in _EXTS else [base + e for e in _EXTS]
+    for c in cand:
+        p = os.path.join(IMG_DIR, c)
+        if os.path.isfile(p):
+            return p
     return None
 
 
-def make_embed(title, description=None, color=VIOLETA, image=None, thumbnail=None, author=True) -> discord.Embed:
-    # Todos los embeds salen de acá: mismo color, autor, footer con icono y hora.
-    e = discord.Embed(title=title, description=description, color=color, timestamp=discord.utils.utcnow())
-    if author:
-        e.set_author(name="👻 GhostWare Store", icon_url=img("logo"))
-    e.set_footer(text=FOOTER, icon_url=img("footer_icon") or img("logo"))
-    if _url_ok(image):
-        e.set_image(url=image)
-    if _url_ok(thumbnail):
-        e.set_thumbnail(url=thumbnail)
-    return e
+def media(*opciones):
+    """Primera imagen usable: devuelve un https://... o un attachment://archivo (y lo anota para adjuntar)."""
+    for v in opciones:
+        if not v:
+            continue
+        if _url_ok(v):
+            return v
+        p = _buscar_local(v)
+        if p:
+            nombre = os.path.basename(p)
+            if all(n != nombre for _, n in _pendientes):
+                _pendientes.append((p, nombre))
+            return f"attachment://{nombre}"
+    return None
 
 
+def img(key: str):
+    """Imagen de config.json -> "imagenes" (o el archivo local por defecto)."""
+    cfg = db.load_config()
+    u = (cfg.get("imagenes") or {}).get(key)
+    if key == "logo" and not u:
+        u = cfg.get("logo_url")
+    por_defecto = "logo" if key in ("logo", "footer_icon") else GENERAL
+    return media(u, por_defecto)
+
+
+def img_url(key: str):
+    """Solo links http(s) (para embeds de logs y DMs, que no pueden usar archivos locales)."""
+    cfg = db.load_config()
+    u = (cfg.get("imagenes") or {}).get(key) or (cfg.get("logo_url") if key == "logo" else None)
+    return u if _url_ok(u) else None
+
+
+def img_cat(cat: str, campo: str = "imagen"):
+    """Banner (o miniatura) de una categoría: su link/archivo, o imagenes/<slug>.jpg por defecto."""
+    info = db.categorias().get(cat, {})
+    return media(info.get(campo), slug(cat) if campo == "imagen" else None)
+
+
+def thumb_de_lineas(lines):
+    """Miniatura del primer producto del carrito que tenga imagen propia."""
+    for l in lines:
+        p = db.get_producto(l["pid"])
+        if p:
+            m = media(p.get("thumbnail"), p.get("imagen"))
+            if m:
+                return m
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# Ladrillos de diseño
+# --------------------------------------------------------------------------- #
+def T(texto: str) -> ui.TextDisplay:
+    return ui.TextDisplay(texto)
+
+
+def gap() -> ui.Separator:
+    """Espacio en blanco grande (sin línea)."""
+    return ui.Separator(visible=False, spacing=discord.SeparatorSpacing.large)
+
+
+def line() -> ui.Separator:
+    """Línea fina con aire arriba y abajo."""
+    return ui.Separator(visible=True, spacing=discord.SeparatorSpacing.large)
+
+
+def banner(*resueltos):
+    """Galería de imágenes (máx. 4). Recibe valores ya resueltos con media()/img()."""
+    ok = [u for u in resueltos if _media_ok(u)][:4]
+    return ui.MediaGallery(*[discord.MediaGalleryItem(u) for u in ok]) if ok else None
+
+
+def head(titulo: str, sub: str | None = None, thumb: str | None = None):
+    """Título grande + subtítulo chico, con miniatura al costado si hay imagen."""
+    partes = [T(f"# {titulo}")]
+    if sub:
+        partes.append(T(f"-# {sub}"))
+    if _media_ok(thumb):
+        return ui.Section(*partes, accessory=ui.Thumbnail(thumb))
+    return partes
+
+
+def footer() -> ui.TextDisplay:
+    return T(f"-# 👻 {FOOTER}")
+
+
+def card(*children, color: int = VIOLETA) -> ui.Container:
+    """Tarjeta con barra de color. Aplana listas y descarta los None."""
+    flat = []
+    for c in children:
+        if c is None:
+            continue
+        if isinstance(c, (list, tuple)):
+            flat.extend(x for x in c if x is not None)
+        else:
+            flat.append(c)
+    return ui.Container(*flat, accent_colour=color)
+
+
+class Screen(ui.LayoutView):
+    """Mensaje armado con tarjetas. Recuerda qué archivos locales necesita adjuntar."""
+
+    def __init__(self, *items, timeout: float | None = 900):
+        super().__init__(timeout=timeout)
+        self._locales = list(_pendientes)
+        _pendientes.clear()
+        for it in items:
+            if it is not None:
+                self.add_item(it)
+
+    def archivos(self) -> list:
+        return [discord.File(p, filename=n) for p, n in self._locales]
+
+
+def _files(view) -> list:
+    return view.archivos() if hasattr(view, "archivos") else []
+
+
+# ---- Envío: cuando hay imágenes locales se "difiere" primero (la subida puede pasar los 3 s) ---- #
+async def reply(interaction: discord.Interaction, view, ephemeral: bool = True):
+    """Mensaje nuevo (privado por defecto)."""
+    fs = _files(view)
+    if fs and not interaction.response.is_done():
+        await interaction.response.defer(ephemeral=ephemeral, thinking=True)
+    if interaction.response.is_done():
+        await interaction.followup.send(view=view, files=fs, ephemeral=ephemeral) if fs else \
+            await interaction.followup.send(view=view, ephemeral=ephemeral)
+    else:
+        await interaction.response.send_message(view=view, ephemeral=ephemeral)
+
+
+async def edit(interaction: discord.Interaction, view, keep: bool = False):
+    """Edita el mensaje actual. keep=True conserva sus archivos (mismo banner, solo cambia el estado)."""
+    kw = {}
+    if not keep:
+        kw["attachments"] = _files(view)
+        if kw["attachments"] and not interaction.response.is_done():
+            await interaction.response.defer()
+    if interaction.response.is_done():
+        await interaction.edit_original_response(view=view, **kw)
+    else:
+        await interaction.response.edit_message(view=view, **kw)
+
+
+async def send(destino, view, **kw):
+    """Envía a un canal/usuario adjuntando las imágenes locales de la pantalla."""
+    fs = _files(view)
+    return await destino.send(view=view, files=fs, **kw) if fs else await destino.send(view=view, **kw)
+
+
+class Btn(ui.Button):
+    """Botón con su función: Btn(funcion, label=..., style=...). funcion(interaction)."""
+
+    def __init__(self, handler, **kw):
+        super().__init__(**kw)
+        self._handler = handler
+
+    async def callback(self, interaction: discord.Interaction):
+        await self._handler(interaction)
+
+
+class Sel(ui.Select):
+    def __init__(self, handler, **kw):
+        super().__init__(**kw)
+        self._handler = handler
+
+    async def callback(self, interaction: discord.Interaction):
+        await self._handler(interaction, self.values)
+
+
+class USel(ui.UserSelect):
+    def __init__(self, handler, **kw):
+        super().__init__(**kw)
+        self._handler = handler
+
+    async def callback(self, interaction: discord.Interaction):
+        await self._handler(interaction, self.values)
+
+
+def link_btn(url: str, label: str, emoji: str | None = None) -> ui.Button:
+    return ui.Button(label=label, emoji=emoji, style=discord.ButtonStyle.link, url=url)
+
+
+def aviso(texto: str, ok: bool = False) -> ui.LayoutView:
+    """Mini tarjeta para avisos privados."""
+    return Screen(card(T(texto), footer(), color=VERDE if ok else ROJO))
+
+
+# --------------------------------------------------------------------------- #
+# Permisos y utilidades
+# --------------------------------------------------------------------------- #
 def is_staff(member) -> bool:
     if not isinstance(member, discord.Member):
         return False
@@ -113,6 +351,13 @@ async def get_member(guild: discord.Guild, uid: int):
         return None
 
 
+def make_embed(title, description=None, color=VIOLETA) -> discord.Embed:
+    """Embed simple: solo para logs del staff y DMs."""
+    e = discord.Embed(title=title, description=description, color=color, timestamp=discord.utils.utcnow())
+    e.set_footer(text=FOOTER, icon_url=img_url("footer_icon") or img_url("logo"))
+    return e
+
+
 async def log(guild, title, campos, color=VIOLETA, file=None):
     """Manda un embed al canal de logs (#logs-staff)."""
     ch = guild.get_channel(db.load_config().get("log_channel_id") or 0)
@@ -127,419 +372,520 @@ async def log(guild, title, campos, color=VIOLETA, file=None):
         pass
 
 
-# --------------------------------------------------------------------------- #
-# Embeds de navegación
-# --------------------------------------------------------------------------- #
-def panel_embed() -> discord.Embed:
-    return make_embed(
-        "🛒 CENTRO DE COMPRAS",
-        "**Bienvenido a GhostWare.**\n"
-        f"{LINEA}\n"
-        "🎮 **1.** Elegí una categoría\n"
-        "📦 **2.** Seleccioná tu producto y plan\n"
-        "🎟️ **3.** Aplicá tu cupón y pagá\n"
-        "✅ **4.** Recibí tu producto al instante\n"
-        f"{LINEA}\n"
-        "💳 Mercado Pago · Cripto · PayPal\n"
-        "⚡ Entrega rápida · 🛡️ Atención del Staff · 🕒 24/7",
-        VIOLETA, image=img("banner_panel"), thumbnail=img("logo"))
+# =========================================================================== #
+#  TIENDA: panel → juego → producto → ficha → carrito
+# =========================================================================== #
+def PanelView() -> ui.LayoutView:
+    """Panel público que publica /panel (persistente)."""
+    cats = db.categorias()
+    juegos = "  ".join(f"`{i.get('emoji', '🎮')} {n}`" for n, i in cats.items())
+    en_stock = sum(1 for p in db.todos_los_productos() if p["stock"] > 0)
+    return Screen(card(
+        banner(img("banner_panel")),
+        head(f"🛒 {neg('CENTRO DE COMPRAS')}", f"⌁ {sc('tienda oficial de ghostware')}  ·  🟢 online", img("logo")),
+        gap(),
+        T(cita("**GhostWare Store**\nSoftware, cuentas y herramientas para todos tus juegos.\n"
+               "Soporte especializado y actualizaciones constantes.")),
+        line(),
+        T(f"### ⚡ {neg('CÓMO COMPRAR')}\n\n"
+          "`01` ❯ Elegí tu juego\n\n"
+          "`02` ❯ Seleccioná producto y plan\n\n"
+          "`03` ❯ Aplicá tu cupón y pagá\n\n"
+          "`04` ❯ Recibí tu entrega por el ticket"),
+        line(),
+        T(f"### 🎮 {neg('JUEGOS')}\n{juegos}\n\n-# 📦 {en_stock} productos disponibles ahora"),
+        line(),
+        T(f"### 💳 {neg('PAGOS')}\n`Mercado Pago`  `Cripto`  `PayPal`"),
+        gap(),
+        ui.ActionRow(cat_select(persistent=True)),
+        ui.ActionRow(
+            Btn(_carrito_publico, label="Mi carrito", emoji="🛒", style=discord.ButtonStyle.primary,
+                custom_id="gw:panel:cart"),
+            Btn(_mis_pedidos, label="Mis pedidos", emoji="📦", style=discord.ButtonStyle.secondary,
+                custom_id="gw:panel:orders"),
+        ),
+        footer(),
+    ), timeout=None)
 
 
-def menu_embed() -> discord.Embed:
-    return make_embed("🛒 CATÁLOGO", f"Elegí una categoría para ver los productos.\n{LINEA}",
-                      VIOLETA, image=img("banner_catalogo"), thumbnail=img("logo"))
+async def _carrito_publico(interaction: discord.Interaction):
+    db.set_estado(interaction.user.id, "carrito")
+    await reply(interaction, cart_screen(interaction.user.id))
 
 
-def catalog_embed(cat: str) -> discord.Embed:
-    info = db.categorias().get(cat, {})
-    lines = []
-    for p in db.productos_de(cat):
-        et = f"  {p['etiqueta']}" if p.get("etiqueta") else ""
-        if p["stock"] <= 0:
-            lines.append(f"🔴 ~~{p['nombre']}~~ ・ **Agotado**")
-        else:
-            lines.append(f"🟢 **{p['nombre']}** ・ desde `{money(db.precio_minimo(p))}`{et}")
-    cuerpo = "\n".join(lines) or "Todavía no hay productos en esta categoría."
-    desc = f"{info.get('descripcion', '')}\n{LINEA}\n{cuerpo}\n{LINEA}\n*Elegí un producto con los botones.*"
-    return make_embed(f"{info.get('emoji', '🎮')} {cat.upper()}", desc, VIOLETA,
-                      image=info.get("imagen") or img("banner_catalogo"),
-                      thumbnail=info.get("thumbnail") or img("logo"))
+async def _mis_pedidos(interaction: discord.Interaction):
+    compras = db.compras_de(interaction.user.id, 5)
+    if not compras:
+        cuerpo = T("Todavía no tenés compras confirmadas.\nCuando compres, tu historial aparece acá.")
+    else:
+        filas = []
+        for t in compras:
+            prods = ", ".join(f"{l['cantidad']}x {l['nombre']} ({l['plan']})" for l in t.get("items", []))
+            filas.append(f"**#{t['numero']:04d}**  ·  <t:{t.get('confirmado_en') or t['creado']}:d>\n"
+                         f"> {prods}\n> **{money(t.get('total', 0))}**  ·  {t.get('metodo') or '—'}")
+        cuerpo = T("\n\n".join(filas))
+    await reply(interaction, Screen(card(
+        head(f"📦 {neg('MIS PEDIDOS')}", "Tus últimas compras", img("logo")),
+        gap(), cuerpo, footer(), color=VERDE)))
 
 
-def product_embeds(p: dict) -> list:
-    # Embed principal + hasta 3 imágenes extra. Los embeds que comparten la misma "url"
-    # se muestran juntos como una GALERÍA en cuadrícula (imagen + galeria, máx. 4).
-    et = f"  ・  {p['etiqueta']}" if p.get("etiqueta") else ""
-    desc = p.get("descripcion", "")
-    feats = [f for f in (p.get("caracteristicas") or []) if f]
-    if feats:
-        desc += "\n\n" + "\n".join(f"✦ {f}" for f in feats)
-    imgs = [u for u in ([p.get("imagen")] + list(p.get("galeria") or [])) if _url_ok(u)][:4]
+def cat_select(persistent: bool = False) -> Sel:
+    opts = [
+        discord.SelectOption(label=n, value=n, emoji=i.get("emoji"),
+                             description=(i.get("descripcion") or "")[:100] or None)
+        for n, i in db.categorias().items()
+    ][:25]
+    kw = {"custom_id": "gw:panel:cat"} if persistent else {}
 
-    e = make_embed(f"📦 {p['nombre']}{et}", desc, VIOLETA,
-                   image=imgs[0] if imgs else None, thumbnail=p.get("thumbnail"))
-    planes = "\n".join(f"`{pl['nombre']:<10}` **{money(pl['precio'])}**" for pl in p["planes"])
-    e.add_field(name="💎 Planes", value=planes, inline=True)
-    e.add_field(name="📊 Stock", value=stock_txt(p["stock"]), inline=True)
-    e.add_field(name="📂 Categoría", value=p["categoria"], inline=True)
-
-    embeds = [e]
-    if len(imgs) > 1:
-        web = db.load_config().get("web_url") or "https://discord.com"
-        e.url = web
-        for u in imgs[1:]:
-            x = discord.Embed(url=web)
-            x.set_image(url=u)
-            embeds.append(x)
-    return embeds
-
-
-def cart_embed(uid: int) -> discord.Embed:
-    c = db.calcular(uid)
-    if not c["lines"]:
-        return make_embed("🛒 CARRITO DE COMPRAS", f"Tu carrito está vacío.\n{LINEA}", VERDE,
-                          image=img("banner_carrito"), thumbnail=img("logo"))
-    lines = [
-        f"▫️ **{l['cantidad']}x** {l['nombre']} · {l['plan']} — `{money(l['precio'])}` c/u"
-        for l in c["lines"]
-    ]
-    e = make_embed("🛒 CARRITO DE COMPRAS", "\n".join(lines) + f"\n{LINEA}", VERDE,
-                   image=img("banner_carrito"), thumbnail=thumb_de_lineas(c["lines"]) or img("logo"))
-    e.add_field(name="Subtotal", value=money(c["subtotal"]), inline=True)
-    if c["cupon"]:
-        e.add_field(name=f"🎟️ Cupón {c['cupon']}", value=f"-{c['porcentaje']}% (-{money(c['descuento'])})", inline=True)
-    e.add_field(name="💰 VALOR TOTAL", value=f"## {money(c['total'])}", inline=False)
-    return e
-
-
-# --------------------------------------------------------------------------- #
-# Navegación: categorías -> productos -> producto -> carrito
-# --------------------------------------------------------------------------- #
-class CategorySelect(discord.ui.Select):
-    """Select de categorías. persistent=True es el del panel público (/panel)."""
-
-    def __init__(self, persistent: bool = False):
-        options = [
-            discord.SelectOption(label=name, emoji=info.get("emoji"),
-                                 description=info.get("descripcion", "")[:100] or None)
-            for name, info in db.categorias().items()
-        ][:25]
-        kwargs = {"custom_id": "gw:panel:cat"} if persistent else {}
-        super().__init__(placeholder="🎮 Elegí una categoría...", options=options, **kwargs)
-        self.persistent = persistent
-
-    async def callback(self, interaction: discord.Interaction):
-        cat = self.values[0]
+    async def h(interaction: discord.Interaction, values):
         db.set_estado(interaction.user.id, "menu")
-        emb, view = catalog_embed(cat), CatalogView(interaction.user.id, cat)
-        if self.persistent:
-            # Panel público: la navegación se abre en un mensaje privado (efímero)
-            await interaction.response.send_message(embed=emb, view=view, ephemeral=True)
-            try:  # resetea el select del panel para poder elegir la misma categoría otra vez
+        vista = catalog_screen(values[0])
+        if persistent:  # panel público: la navegación es privada
+            await reply(interaction, vista)
+            try:  # resetea el select para poder elegir la misma categoría otra vez
                 await interaction.message.edit(view=PanelView())
             except discord.HTTPException:
                 pass
         else:
-            await interaction.response.edit_message(embed=emb, view=view)
+            await edit(interaction, vista)
+
+    return Sel(h, placeholder="🎮 Elegí tu juego...", options=opts, **kw)
 
 
-class CategoryMenuView(discord.ui.View):
-    def __init__(self, uid: int):
-        super().__init__(timeout=900)
-        self.add_item(CategorySelect(persistent=False))
-
-    @discord.ui.button(label="Ver carrito", emoji="🛒", style=discord.ButtonStyle.secondary, row=1)
-    async def ver_carrito(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await mostrar_carrito(interaction)
+async def _ir_menu(interaction: discord.Interaction):
+    db.set_estado(interaction.user.id, "menu")
+    await edit(interaction, menu_screen())
 
 
-async def mostrar_carrito(interaction: discord.Interaction, nuevo: bool = False):
-    uid = interaction.user.id
-    db.set_estado(uid, "carrito")
-    emb, view = cart_embed(uid), CartView(uid)
-    if nuevo:
-        await interaction.response.send_message(embed=emb, view=view, ephemeral=True)
-    else:
-        await interaction.response.edit_message(embed=emb, view=view)
+async def _ir_carrito(interaction: discord.Interaction):
+    db.set_estado(interaction.user.id, "carrito")
+    await edit(interaction, cart_screen(interaction.user.id))
 
 
-class ProductButton(discord.ui.Button):
-    def __init__(self, p: dict):
-        agotado = p["stock"] <= 0
-        label = f"{p['nombre']} - Agotado" if agotado else f"{p['nombre']} - {money(db.precio_minimo(p))}"
-        super().__init__(label=label[:80],
-                         style=discord.ButtonStyle.secondary if agotado else discord.ButtonStyle.primary,
-                         disabled=agotado)
-        self.pid = p["id"]
+def menu_screen() -> ui.LayoutView:
+    cats = db.categorias()
+    return Screen(card(
+        banner(img("banner_catalogo")),
+        head(f"🛒 {neg('CATÁLOGO')}", f"⌁ {sc('elegí tu juego')}", img("logo")),
+        gap(),
+        T(cita("Elegí un juego para ver sus productos, planes y precios.")),
+        T("  ".join(f"`{i.get('emoji', '🎮')} {n}`" for n, i in cats.items())),
+        gap(),
+        ui.ActionRow(cat_select()),
+        ui.ActionRow(Btn(_ir_carrito, label="Ver carrito", emoji="🛒", style=discord.ButtonStyle.secondary)),
+        footer(),
+    ))
 
-    async def callback(self, interaction: discord.Interaction):
-        p = db.get_producto(self.pid)
-        if not p or p["stock"] <= 0:
-            await interaction.response.send_message("❌ Producto agotado.", ephemeral=True)
+
+# ---- Juego: banner del videojuego + una fila por producto -------------------- #
+def catalog_screen(cat: str, page: int = 0) -> ui.LayoutView:
+    info = db.categorias().get(cat, {})
+    prods = db.productos_de(cat)
+    pages = max(1, -(-len(prods) // PAGE_SIZE))
+    page = max(0, min(page, pages - 1))
+    visibles = prods[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
+
+    cuerpo = []
+    for n, p in enumerate(visibles):
+        cuerpo.append(_fila_producto(p))
+        if n < len(visibles) - 1:
+            cuerpo.append(line())
+    if not visibles:
+        cuerpo.append(T("Todavía no hay productos en esta categoría."))
+
+    async def ir(interaction, nueva):
+        await edit(interaction, catalog_screen(cat, nueva))
+
+    async def prev(i): await ir(i, page - 1)
+    async def nxt(i): await ir(i, page + 1)
+
+    pager = None
+    if pages > 1:
+        pager = ui.ActionRow(
+            Btn(prev, emoji="◀️", style=discord.ButtonStyle.secondary, disabled=page == 0),
+            Btn(_noop, label=f"{page + 1} / {pages}", style=discord.ButtonStyle.secondary, disabled=True),
+            Btn(nxt, emoji="▶️", style=discord.ButtonStyle.secondary, disabled=page >= pages - 1),
+        )
+
+    disponibles = [p for p in prods if p["stock"] > 0]
+    desde = f"  ·  desde **{money(min(db.precio_minimo(p) for p in disponibles))}**" if disponibles else ""
+    sub = f"⌁ {len(prods)} producto{'s' if len(prods) != 1 else ''}{desde}"
+
+    return Screen(card(
+        banner(img_cat(cat) or img("banner_catalogo")),
+        head(f"{info.get('emoji', '🎮')} {neg(cat.upper())}", sub, img_cat(cat, "thumbnail") or img("logo")),
+        gap(),
+        T(cita(info.get("descripcion") or f"Productos para {cat}")),
+        line(),
+        cuerpo,
+        gap(),
+        pager,
+        ui.ActionRow(
+            Btn(_ir_menu, label="Volver", emoji="⬅️", style=discord.ButtonStyle.secondary),
+            Btn(_ir_carrito, label="Ver carrito", emoji="🛒", style=discord.ButtonStyle.secondary),
+        ),
+        footer(),
+    ))
+
+
+async def _noop(interaction: discord.Interaction):
+    await interaction.response.defer()
+
+
+def _fila_producto(p: dict) -> ui.Section:
+    pid = p["id"]
+    agotado = p["stock"] <= 0
+
+    async def abrir(interaction: discord.Interaction):
+        prod = db.get_producto(pid)
+        if not prod or prod["stock"] <= 0:
+            await interaction.response.send_message(view=aviso("❌ Este producto se agotó."), ephemeral=True)
             return
         db.set_estado(interaction.user.id, "producto")
-        await interaction.response.edit_message(embeds=product_embeds(p),
-                                                view=ProductView(interaction.user.id, p["id"]))
+        await edit(interaction, product_screen(pid))
+
+    if agotado:
+        txt = f"### ~~{p['nombre']}~~\n-# 🟥 Agotado por ahora"
+    else:
+        et = f"  ·  {p['etiqueta']}" if p.get("etiqueta") else ""
+        txt = (f"### ▸ {p['nombre']}{et}\n"
+               f"-# 💎 desde **{money(db.precio_minimo(p))}**   ·   {stock_corto(p['stock'])}")
+    btn = Btn(abrir, label="Agotado" if agotado else "Ver producto",
+              style=discord.ButtonStyle.secondary if agotado else discord.ButtonStyle.primary,
+              disabled=agotado)
+    return ui.Section(T(txt), accessory=btn)
 
 
-class CatalogView(discord.ui.View):
-    """Un botón por producto (máx. 20). Agotados: gris y deshabilitado."""
+# ---- Ficha de producto: galería + tabla de planes + stock ------------------- #
+def product_screen(pid: str, idx: int = 0) -> ui.LayoutView:
+    p = db.get_producto(pid)
+    if not p:
+        return aviso("❌ Ese producto ya no existe.")
+    idx = max(0, min(idx, len(p["planes"]) - 1))
+    plan = p["planes"][idx]
+    agotado = p["stock"] <= 0
 
-    def __init__(self, uid: int, cat: str):
-        super().__init__(timeout=900)
-        for p in db.productos_de(cat)[:20]:
-            self.add_item(ProductButton(p))
+    sub = "  ·  ".join(x for x in (p.get("etiqueta"), p["categoria"]) if x)
+    feats = [f for f in (p.get("caracteristicas") or []) if f]
+    descripcion = cita(p.get("descripcion") or "Sin descripción todavía.")
+    if feats:
+        descripcion += "\n\n" + "\n\n".join(f"✦ {f}" for f in feats)
 
-    @discord.ui.button(label="Volver", emoji="⬅️", style=discord.ButtonStyle.secondary, row=4)
-    async def volver(self, interaction: discord.Interaction, button: discord.ui.Button):
-        db.set_estado(interaction.user.id, "menu")
-        await interaction.response.edit_message(embed=menu_embed(), view=CategoryMenuView(interaction.user.id))
+    ancho = max(len(pl["nombre"]) for pl in p["planes"])
+    tabla = "\n".join(f"{'▸' if i == idx else ' '} {pl['nombre']:<{ancho}}   {money(pl['precio']):>8}"
+                      for i, pl in enumerate(p["planes"]))
 
-    @discord.ui.button(label="Ver carrito", emoji="🛒", style=discord.ButtonStyle.secondary, row=4)
-    async def ver_carrito(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await mostrar_carrito(interaction)
+    # Banner: imágenes propias del producto o, si no tiene, la foto del videojuego
+    propias = [m for m in (media(x) for x in [p.get("imagen"), *(p.get("galeria") or [])]) if m]
+    fotos = propias or [img_cat(p["categoria"]) or img("banner_catalogo")]
 
+    async def cambiar(interaction, values):
+        await edit(interaction, product_screen(pid, int(values[0])), keep=True)
 
-class PlanSelect(discord.ui.Select):
-    def __init__(self, p: dict):
-        options = [
-            discord.SelectOption(label=f"{pl['nombre']} - {money(pl['precio'])}", value=str(i), default=(i == 0))
-            for i, pl in enumerate(p["planes"][:25])
-        ]
-        super().__init__(placeholder="⏱️ Elegí tu plan...", options=options)
-
-    async def callback(self, interaction: discord.Interaction):
-        self.view.plan_idx = int(self.values[0])
-        for opt in self.options:
-            opt.default = opt.value == self.values[0]
-        await interaction.response.edit_message(view=self.view)
-
-
-class ProductView(discord.ui.View):
-    def __init__(self, uid: int, pid: str):
-        super().__init__(timeout=900)
-        self.pid, self.plan_idx = pid, 0
-        self.add_item(PlanSelect(db.get_producto(pid)))
-
-    @discord.ui.button(label="Agregar al Carrito", emoji="🛒", style=discord.ButtonStyle.success, row=1)
-    async def agregar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        p = db.get_producto(self.pid)
-        if not p or p["stock"] <= 0:
-            await interaction.response.send_message("❌ Producto agotado.", ephemeral=True)
+    async def agregar(interaction):
+        prod = db.get_producto(pid)
+        if not prod or prod["stock"] <= 0:
+            await interaction.response.send_message(view=aviso("❌ Este producto se agotó."), ephemeral=True)
             return
-        plan = p["planes"][self.plan_idx]
-        db.add_to_cart(interaction.user.id, p["id"], plan["nombre"])
-        emb = make_embed("✅ Producto añadido al carrito",
-                         f"**{p['nombre']} · {plan['nombre']}** ({money(plan['precio'])}) se agregó.\n\n"
-                         "¿Querés agregar otro o finalizar?", VERDE)
-        await interaction.response.edit_message(embed=emb, view=AfterAddView())
+        pl = prod["planes"][min(idx, len(prod["planes"]) - 1)]
+        db.add_to_cart(interaction.user.id, pid, pl["nombre"])
+        await edit(interaction, after_add_screen(interaction.user.id, prod, pl))
 
-    @discord.ui.button(label="Volver al Catálogo", emoji="⬅️", style=discord.ButtonStyle.secondary, row=1)
-    async def volver(self, interaction: discord.Interaction, button: discord.ui.Button):
-        p = db.get_producto(self.pid)
+    async def volver(interaction):
         db.set_estado(interaction.user.id, "menu")
-        await interaction.response.edit_message(embed=catalog_embed(p["categoria"]),
-                                                view=CatalogView(interaction.user.id, p["categoria"]))
+        await edit(interaction, catalog_screen(p["categoria"]))
+
+    select = Sel(cambiar, placeholder="⏱️ Elegí tu plan...", options=[
+        discord.SelectOption(label=f"{pl['nombre']}  ·  {money(pl['precio'])}", value=str(i), default=(i == idx))
+        for i, pl in enumerate(p["planes"][:25])])
+
+    return Screen(card(
+        banner(*fotos),
+        head(f"📦 {neg(p['nombre'].upper())}", sub, media(p.get("thumbnail")) or img("logo")),
+        gap(),
+        T(descripcion),
+        line(),
+        T(f"### 💎 {neg('PLANES')}\n```\n{tabla}\n```"),
+        T(f"### 📊 {neg('STOCK')}\n{stock_txt(p['stock'])}"),
+        gap(),
+        ui.ActionRow(select),
+        ui.ActionRow(
+            Btn(agregar, label=f"Agregar al carrito  ·  {money(plan['precio'])}", emoji="🛒",
+                style=discord.ButtonStyle.success, disabled=agotado),
+            Btn(volver, label="Volver", emoji="⬅️", style=discord.ButtonStyle.secondary),
+        ),
+        footer(),
+    ))
 
 
-class AfterAddView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=900)
+def after_add_screen(uid: int, p: dict, plan: dict) -> ui.LayoutView:
+    c = db.calcular(uid)
+    n = sum(l["cantidad"] for l in c["lines"])
+    return Screen(card(
+        head("✅ " + neg("AÑADIDO"), f"{p['nombre']}  ·  {plan['nombre']}  ·  {money(plan['precio'])}",
+             media(p.get("thumbnail")) or img("logo")),
+        gap(),
+        T(cita("Producto añadido al carrito. ¿Querés agregar otro o finalizar?")),
+        T(f"-# 🛒 {n} en tu carrito  ·  total {money(c['total'])}"),
+        gap(),
+        ui.ActionRow(
+            Btn(_ir_carrito, label="Finalizar compra", emoji="💳", style=discord.ButtonStyle.success),
+            Btn(_ir_menu, label="Agregar otro", emoji="➕", style=discord.ButtonStyle.primary),
+        ),
+        footer(), color=VERDE))
 
-    @discord.ui.button(label="Finalizar compra", emoji="🛒", style=discord.ButtonStyle.success)
-    async def finalizar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await mostrar_carrito(interaction)
 
-    @discord.ui.button(label="Agregar otro", emoji="➕", style=discord.ButtonStyle.primary)
-    async def otro(self, interaction: discord.Interaction, button: discord.ui.Button):
-        db.set_estado(interaction.user.id, "menu")
-        await interaction.response.edit_message(embed=menu_embed(), view=CategoryMenuView(interaction.user.id))
+# ---- Carrito ---------------------------------------------------------------- #
+def _caja_totales(c: dict) -> str:
+    filas = [("SUBTOTAL", money(c["subtotal"]))]
+    if c["cupon"]:
+        filas.append((f"CUPÓN {c['cupon']} −{c['porcentaje']}%", "−" + money(c["descuento"])))
+    filas.append(("TOTAL", money(c["total"])))
+    w = max(len(a) for a, _ in filas)
+    v = max(len(b) for _, b in filas)
+    sep = "─" * (w + v + 3)
+    cuerpo = "\n".join(f"{a:<{w}}   {b:>{v}}" if a != "TOTAL" else f"{sep}\n{a:<{w}}   {b:>{v}}" for a, b in filas)
+    return f"```\n{cuerpo}\n```"
 
 
-class CouponModal(discord.ui.Modal, title="🎟️ Ingresar cupón"):
-    codigo = discord.ui.TextInput(label="Código de cupón", placeholder="Ej: GHOST10", max_length=32)
+def cart_screen(uid: int) -> ui.LayoutView:
+    c = db.calcular(uid)
+    if not c["lines"]:
+        return Screen(card(
+            banner(img("banner_carrito")),
+            head(f"🛒 {neg('TU CARRITO')}", "Todavía no agregaste nada", img("logo")),
+            gap(),
+            T(cita("Tu carrito está vacío.\nExplorá el catálogo y sumá tus productos.")),
+            gap(),
+            ui.ActionRow(Btn(_ir_menu, label="Explorar catálogo", emoji="🛍️", style=discord.ButtonStyle.primary)),
+            footer(), color=VERDE))
+
+    MAX = 6  # límite de componentes del mensaje (deja margen bajo el tope de 40)
+    filas = []
+    for l in c["lines"][:MAX]:
+        async def quitar(interaction, pid=l["pid"], plan=l["plan"]):
+            db.remove_from_cart(interaction.user.id, pid, plan)
+            await edit(interaction, cart_screen(interaction.user.id))
+        filas.append(ui.Section(
+            T(f"### ▸ {l['nombre']}  ·  {l['plan']}\n"
+              f"-# {l['cantidad']}x  ·  {money(l['precio'])} c/u  ·  **{money(l['precio'] * l['cantidad'])}**"),
+            accessory=Btn(quitar, label="Quitar", emoji="➖", style=discord.ButtonStyle.secondary)))
+    extra = len(c["lines"]) - MAX
+    n_items = sum(l["cantidad"] for l in c["lines"])
+
+    return Screen(card(
+        banner(img("banner_carrito")),
+        head(f"🛒 {neg('TU CARRITO')}", f"⌁ {n_items} producto{'s' if n_items != 1 else ''}",
+             thumb_de_lineas(c["lines"]) or img("logo")),
+        gap(),
+        filas,
+        T(f"-# … y {extra} más") if extra > 0 else None,
+        line(),
+        T(_caja_totales(c)),
+        T(f"## 💰 {money(c['total'])}"),
+        gap(),
+        ui.ActionRow(
+            Btn(_pagar, label="Pagar", emoji="💳", style=discord.ButtonStyle.success),
+            Btn(_ir_menu, label="Seguir comprando", emoji="🛍️", style=discord.ButtonStyle.primary),
+        ),
+        ui.ActionRow(
+            Btn(_abrir_cupon, label="Cambiar cupón" if c["cupon"] else "Ingresar cupón", emoji="🎟️",
+                style=discord.ButtonStyle.secondary),
+            Btn(_vaciar, label="Vaciar carrito", emoji="🗑️", style=discord.ButtonStyle.danger),
+        ),
+        footer(), color=VERDE))
+
+
+async def _vaciar(interaction: discord.Interaction):
+    db.clear_cart(interaction.user.id)
+    await edit(interaction, cart_screen(interaction.user.id))
+
+
+async def _abrir_cupon(interaction: discord.Interaction):
+    await interaction.response.send_modal(CouponModal())
+
+
+class CouponModal(ui.Modal, title="🎟️ Ingresar cupón"):
+    codigo = ui.Label(text="Código de cupón", description="Ej: GHOST10",
+                      component=ui.TextInput(placeholder="Escribí tu cupón", max_length=32))
 
     async def on_submit(self, interaction: discord.Interaction):
-        code = self.codigo.value.strip().upper()
+        code = self.codigo.component.value.strip().upper()
         if not db.get_cupon(code):
-            await interaction.response.send_message("❌ Ese cupón no existe o ya no es válido.", ephemeral=True)
+            await interaction.response.send_message(
+                view=aviso("❌ Ese cupón no existe o ya no es válido."), ephemeral=True)
             return
         db.set_cupon(interaction.user.id, code)
-        await interaction.response.edit_message(embed=cart_embed(interaction.user.id),
-                                                view=CartView(interaction.user.id))
+        await edit(interaction, cart_screen(interaction.user.id))
 
 
-class CartView(discord.ui.View):
-    def __init__(self, uid: int):
-        super().__init__(timeout=900)
-        vacio = not db.get_cart(uid)["items"]
-        self.pagar.disabled = vacio
-        self.cupon.disabled = vacio
-        self.vaciar.disabled = vacio
-
-    @discord.ui.button(label="Pagar", emoji="💳", style=discord.ButtonStyle.success, row=0)
-    async def pagar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        uid = interaction.user.id
-        c = db.calcular(uid)
-        if not c["lines"]:
-            await interaction.response.send_message("Tu carrito está vacío.", ephemeral=True)
+async def _pagar(interaction: discord.Interaction):
+    uid = interaction.user.id
+    c = db.calcular(uid)
+    if not c["lines"]:
+        await interaction.response.send_message(view=aviso("Tu carrito está vacío."), ephemeral=True)
+        return
+    for l in c["lines"]:  # verificar stock antes de abrir ticket
+        p = db.get_producto(l["pid"])
+        if not p or p["stock"] < l["cantidad"]:
+            await interaction.response.send_message(
+                view=aviso(f"❌ **{l['nombre']}** no tiene stock suficiente. Ajustá tu carrito."), ephemeral=True)
             return
-        # Verificar stock antes de abrir ticket
-        for l in c["lines"]:
-            p = db.get_producto(l["pid"])
-            if not p or p["stock"] < l["cantidad"]:
-                await interaction.response.send_message(
-                    f"❌ **{l['nombre']}** no tiene stock suficiente. Ajustá tu carrito.", ephemeral=True)
-                return
 
-        await interaction.response.defer()
-        res = await _crear(interaction, "buy")
-        if res is None:
-            return
-        canal, ticket, creado = res
-        if creado:
-            db.update_ticket(canal.id, items=c["lines"], subtotal=c["subtotal"], cupon=c["cupon"],
-                             porcentaje=c["porcentaje"], total=c["total"])
-            db.set_estado(uid, "pago")
-            await enviar_intro(canal, interaction.user, db.get_ticket(canal.id))
-            await enviar_resumen_compra(canal, c)
-        await interaction.edit_original_response(
-            embed=make_embed("✅ Ticket de compra listo" if creado else "🎫 Ya tenés un ticket de compra abierto",
-                             f"Seguí el pago desde {canal.mention}.", VERDE),
-            view=link_view(canal.jump_url, "Ir a mi ticket"))
+    await interaction.response.defer()
+    res = await _crear(interaction, "buy")
+    if res is None:
+        return
+    canal, ticket, creado = res
+    db.update_ticket(canal.id, items=c["lines"], subtotal=c["subtotal"], cupon=c["cupon"],
+                     porcentaje=c["porcentaje"], total=c["total"])
+    db.set_estado(uid, "pago")
+    if creado:
+        await enviar_intro(canal, interaction.user, db.get_ticket(canal.id))
+    await enviar_resumen_compra(canal, c, actualizado=not creado)
 
-    @discord.ui.button(label="Seguir Comprando", emoji="🛍️", style=discord.ButtonStyle.primary, row=0)
-    async def seguir(self, interaction: discord.Interaction, button: discord.ui.Button):
-        db.set_estado(interaction.user.id, "menu")
-        await interaction.response.edit_message(embed=menu_embed(), view=CategoryMenuView(interaction.user.id))
-
-    @discord.ui.button(label="Ingresar Cupón", emoji="🎟️", style=discord.ButtonStyle.secondary, row=1)
-    async def cupon(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(CouponModal())
-
-    @discord.ui.button(label="Vaciar Carrito", emoji="🗑️", style=discord.ButtonStyle.danger, row=1)
-    async def vaciar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        db.clear_cart(interaction.user.id)
-        await interaction.response.edit_message(embed=cart_embed(interaction.user.id),
-                                                view=CartView(interaction.user.id))
+    await edit(interaction, Screen(card(
+        head("✅ " + neg("TICKET LISTO") if creado else "🎫 " + neg("YA TENÉS UN TICKET"),
+             "Seguí el pago desde tu ticket", img("logo")),
+        gap(),
+        T(cita(f"Tu ticket es {canal.mention}\nAhí elegís el método de pago y un Staff te atiende.")),
+        gap(),
+        ui.ActionRow(link_btn(canal.jump_url, "Ir a mi ticket", "🎫")),
+        footer(), color=VERDE)))
 
 
-def link_view(url: str, label: str) -> discord.ui.View:
-    v = discord.ui.View()
-    v.add_item(discord.ui.Button(label=label, style=discord.ButtonStyle.link, url=url))
-    return v
+# =========================================================================== #
+#  PANEL DE TICKETS (Comprar / Soporte / HWID) — persistente
+# =========================================================================== #
+def TicketPanelView() -> ui.LayoutView:
+    def fila(titulo, desc, emoji, estilo, cid, fn):
+        return ui.Section(T(f"### {titulo}\n-# {desc}"),
+                          accessory=Btn(fn, label="Abrir", emoji=emoji, style=estilo, custom_id=cid))
+
+    return Screen(card(
+        banner(img("banner_tickets")),
+        head(f"🎫 {neg('CENTRO DE TICKETS')}", f"⌁ {sc('elegí la opción que necesitás')}", img("logo")),
+        gap(),
+        T(f"### 📋 {neg('ANTES DE ABRIR UN TICKET')}\n\n"
+          "`▸` Asegurate de tener la última versión antes de reportar un error\n\n"
+          "`▸` Elegí la categoría correcta para tu consulta\n\n"
+          "`▸` Describí tu problema en detalle\n\n"
+          "`▸` Tené paciencia mientras nuestro equipo revisa tu ticket"),
+        line(),
+        fila("🛒 Comprar | Buy", "Comprá un producto, consultá precios, stock o métodos de pago.",
+             "🛒", discord.ButtonStyle.success, "gw:tp:buy", _tp_comprar),
+        line(),
+        fila("🎧 Soporte | Support", "Ayuda con la instalación o cualquier consulta general.",
+             "🎧", discord.ButtonStyle.primary, "gw:tp:support", _tp_soporte),
+        line(),
+        fila("🔑 HWID Reset", "Problemas con tu hardware o necesitás un reseteo.",
+             "🔑", discord.ButtonStyle.secondary, "gw:tp:hwid", _tp_hwid),
+        gap(),
+        T("-# 🕒 Tiempo promedio de respuesta: menos de 24 horas"),
+        footer(),
+    ), timeout=None)
 
 
-# --------------------------------------------------------------------------- #
-# Panel público (persistente)
-# --------------------------------------------------------------------------- #
-class PanelView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(CategorySelect(persistent=True))
-
-    @discord.ui.button(label="Mi carrito", emoji="🛒", style=discord.ButtonStyle.primary,
-                       custom_id="gw:panel:cart")
-    async def carrito(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await mostrar_carrito(interaction, nuevo=True)
+async def _tp_comprar(interaction: discord.Interaction):
+    db.set_estado(interaction.user.id, "menu")
+    await reply(interaction, menu_screen())
 
 
-# --------------------------------------------------------------------------- #
-# Panel de tickets (Comprar / Soporte / HWID Reset) — persistente
-# --------------------------------------------------------------------------- #
-def ticket_panel_embed() -> discord.Embed:
-    return make_embed(
-        "🎫 CENTRO DE TICKETS",
-        "**Antes de abrir un ticket**\n"
-        "• Asegurate de tener la última versión antes de reportar un error\n"
-        "• Elegí la categoría correcta para tu consulta\n"
-        "• Describí tu problema en detalle\n"
-        "• Tené paciencia mientras nuestro equipo revisa tu ticket\n"
-        f"{LINEA}\n"
-        "🛒 **Comprar** — Productos, precios, stock o métodos de pago.\n"
-        "🎧 **Soporte** — Instalación o cualquier consulta general.\n"
-        "🔑 **HWID Reset** — Problemas con tu hardware o reseteo.\n"
-        f"{LINEA}\n"
-        "🕒 Tiempo promedio de respuesta: menos de 24 horas.",
-        VIOLETA, image=img("banner_tickets") or img("banner_panel"), thumbnail=img("logo"))
+async def _tp_soporte(interaction: discord.Interaction):
+    tut = db.load_config().get("tutorials_channel_id")
+    canal = f"<#{tut}>" if tut else "el canal de tutoriales"
+
+    async def abrir(i):
+        await i.response.send_modal(SupportModal())
+
+    await reply(interaction, Screen(card(
+        head(f"📘 {neg('CENTRO DE SOPORTE')}", "Antes de abrir tu ticket", img("logo")),
+        gap(),
+        T(cita(f"Revisá primero {canal}:\n**la mayoría de los problemas ya tienen solución documentada.**")),
+        gap(),
+        T("`▸` Configuración inicial y activación\n\n`▸` Errores frecuentes de HWID / inyección / VAC\n\n"
+          "`▸` Compatibilidad con Windows, drivers y antivirus"),
+        line(),
+        T("Si ya lo revisaste y igual necesitás ayuda, tocá el botón:"),
+        ui.ActionRow(Btn(abrir, label="Abrir ticket igualmente", emoji="🎫", style=discord.ButtonStyle.success)),
+        footer()), timeout=300))
 
 
-class TicketPanelView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="Comprar | Buy", emoji="🛒", style=discord.ButtonStyle.success, custom_id="gw:tp:buy")
-    async def comprar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        db.set_estado(interaction.user.id, "menu")
-        await interaction.response.send_message(embed=menu_embed(),
-                                                view=CategoryMenuView(interaction.user.id), ephemeral=True)
-
-    @discord.ui.button(label="Soporte | Support", emoji="🎧", style=discord.ButtonStyle.primary, custom_id="gw:tp:support")
-    async def soporte(self, interaction: discord.Interaction, button: discord.ui.Button):
-        tut = db.load_config().get("tutorials_channel_id")
-        canal = f"<#{tut}>" if tut else "el canal de tutoriales"
-        emb = make_embed("📘 Centro de Soporte — Antes de abrir tu ticket",
-                         f"Revisá primero {canal}: la mayoría de los problemas ya tienen solución documentada.\n\n"
-                         "Si ya lo revisaste y igual necesitás ayuda, hacé clic en **Abrir Ticket Igualmente**.")
-        await interaction.response.send_message(embed=emb, view=SupportConfirmView(), ephemeral=True)
-
-    @discord.ui.button(label="HWID Reset", emoji="🔑", style=discord.ButtonStyle.secondary, custom_id="gw:tp:hwid")
-    async def hwid(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(HwidModal())
+async def _tp_hwid(interaction: discord.Interaction):
+    await interaction.response.send_modal(HwidModal())
 
 
-class SupportConfirmView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=300)
-
-    @discord.ui.button(label="Abrir Ticket Igualmente", emoji="🎫", style=discord.ButtonStyle.success)
-    async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(SupportModal())
+AVISO_MODAL = "⚠️ Este formulario se envía al staff de GhostWare. **No compartas contraseñas** ni información confidencial."
 
 
-class SupportModal(discord.ui.Modal, title="Nuevo Ticket de Soporte"):
-    producto = discord.ui.TextInput(label="Producto afectado", placeholder="Ej: Nixware", max_length=100)
-    descripcion = discord.ui.TextInput(label="Descripción del problema", style=discord.TextStyle.paragraph,
-                                       placeholder="Qué hiciste, qué esperabas, qué pasó.", max_length=1000)
+class SupportModal(ui.Modal, title="Nuevo Ticket de Soporte"):
+    aviso = ui.TextDisplay(AVISO_MODAL)
+    producto = ui.Label(text="Producto afectado", description="¿Qué producto o servicio tuyo tiene el problema?",
+                        component=ui.TextInput(placeholder="Ej: Nixware", max_length=100))
+    descripcion = ui.Label(text="Descripción del problema", description="Detallá lo más posible: qué hiciste, qué esperabas, qué pasó.",
+                           component=ui.TextInput(style=discord.TextStyle.paragraph, max_length=1000,
+                                                  placeholder="Contá qué problema tenés (error, no funciona, etc.)"))
+    evidencia = ui.Label(text="Evidencia (opcional)", description="Capturas o videos del problema. Hasta 10 archivos.",
+                         component=ui.FileUpload(required=False, max_values=10))
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        await _abrir_simple(interaction, "support",
-                            [("📦 Producto", self.producto.value), ("📝 Descripción", self.descripcion.value)],
-                            "Adjuntá capturas o videos del problema en este canal.")
+        await _abrir_simple(
+            interaction, "support",
+            [("📦 Producto", self.producto.component.value), ("📝 Descripción", self.descripcion.component.value)],
+            "Si tenés más capturas o videos, subilos en este canal.",
+            list(self.evidencia.component.values))
 
 
-class HwidModal(discord.ui.Modal, title="Solicitud de HWID Reset"):
-    usuario = discord.ui.TextInput(label="Usuario o Key del producto", placeholder="Ej: user#1234 o tu key", max_length=100)
-    motivo = discord.ui.TextInput(label="Motivo del reset", style=discord.TextStyle.paragraph,
-                                  placeholder="Formateo, cambio de hardware, error de HWID...", max_length=1000)
+class HwidModal(ui.Modal, title="Solicitud de HWID Reset"):
+    aviso = ui.TextDisplay(AVISO_MODAL)
+    usuario = ui.Label(text="Usuario o Key del producto", description="Tu usuario de Discord o la key del producto afectado.",
+                       component=ui.TextInput(placeholder="Ej: user#1234 o ABCD-1234-KEY", max_length=100))
+    motivo = ui.Label(text="Motivo del reset", description="Contá qué pasó: formateo, cambio de hardware, error de HWID, etc.",
+                      component=ui.TextInput(style=discord.TextStyle.paragraph, max_length=1000,
+                                             placeholder="Explicá por qué necesitás el reset (fecha del formateo, motivo, etc.)"))
+    comprobante = ui.Label(text="Comprobante de pago", description="Subí una foto del comprobante (transferencia, ticket de compra, etc.).",
+                           component=ui.FileUpload(required=True, max_values=5))
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        await _abrir_simple(interaction, "hwid",
-                            [("👤 Usuario / Key", self.usuario.value), ("📝 Motivo", self.motivo.value)],
-                            "📎 **Subí acá una foto del comprobante de pago** (transferencia, ticket de compra, etc.).")
+        await _abrir_simple(
+            interaction, "hwid",
+            [("👤 Usuario / Key", self.usuario.component.value), ("📝 Motivo", self.motivo.component.value)],
+            "Un Staff va a revisar tu comprobante y tu solicitud.",
+            list(self.comprobante.component.values))
 
 
-async def _abrir_simple(interaction, tipo, campos, nota):
+async def _abrir_simple(interaction, tipo, campos, nota, adjuntos):
     res = await _crear(interaction, tipo)
     if res is None:
         return
     canal, ticket, creado = res
     if not creado:
-        await interaction.followup.send(f"Ya tenés un ticket abierto: {canal.mention}", ephemeral=True)
+        await interaction.followup.send(view=aviso(f"Ya tenés un ticket abierto: {canal.mention}"), ephemeral=True)
         return
     await enviar_intro(canal, interaction.user, ticket)
-    e = make_embed(f"📋 Datos de tu solicitud ({TIPOS[tipo]['nombre']})", nota, VIOLETA)
+
+    bloques = []
     for n, v in campos:
-        e.add_field(name=n, value=v, inline=False)
-    await canal.send(embed=e)
-    await interaction.followup.send(f"✅ Ticket creado: {canal.mention}", ephemeral=True)
+        bloques += [T(f"**{n}**\n{cita(v)}"), gap()]
+    await send(canal, Screen(card(
+        head(f"📋 {neg('DATOS DE TU SOLICITUD')}", f"{TIPOS[tipo]['emoji']} {TIPOS[tipo]['nombre']}"),
+        gap(), bloques, T(f"-# {nota}"), footer()), timeout=None))
+
+    if adjuntos:  # reenviar los archivos del formulario al canal del ticket
+        titulo = "📎 **Evidencia adjunta**" if tipo == "support" else "📎 **Comprobante de pago**"
+        try:
+            await canal.send(titulo, files=[await a.to_file() for a in adjuntos])
+        except discord.HTTPException:
+            await canal.send(titulo + "\n" + "\n".join(a.url for a in adjuntos))
+    await interaction.followup.send(
+        view=Screen(card(T(f"✅ Ticket creado: {canal.mention}"), footer(), color=VERDE)), ephemeral=True)
 
 
-# --------------------------------------------------------------------------- #
-# Creación de tickets
-# --------------------------------------------------------------------------- #
+# =========================================================================== #
+#  CREACIÓN DE TICKETS
+# =========================================================================== #
 def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9_-]", "", name.lower()) or "usuario"
 
@@ -547,7 +893,7 @@ def _slug(name: str) -> str:
 async def crear_canal_ticket(guild: discord.Guild, user: discord.Member, tipo: str):
     """Devuelve (canal, ticket, creado). Un ticket abierto por tipo y usuario."""
     existente = db.ticket_abierto_de(user.id, tipo)
-    if existente:
+    if existente and not existente.get("pagado"):  # una compra ya pagada no bloquea una nueva
         ch = guild.get_channel(existente["channel_id"])
         if ch:
             return ch, existente, False
@@ -582,28 +928,69 @@ async def _crear(interaction: discord.Interaction, tipo: str):
         return await crear_canal_ticket(interaction.guild, interaction.user, tipo)
     except discord.HTTPException:
         await interaction.followup.send(
-            "❌ No pude crear el ticket. Avisale a un admin (revisar permisos del bot y la categoría).",
+            view=aviso("❌ No pude crear el ticket. Avisale a un admin (revisar permisos del bot y la categoría)."),
             ephemeral=True)
         return None
 
 
-async def enviar_intro(canal: discord.TextChannel, user: discord.Member, ticket: dict):
-    """Mensaje de bienvenida + botones de control + DM + log."""
-    guild = canal.guild
-    e = make_embed(f"🎫 Ticket #{ticket['numero']:04d}",
-                   f"Bienvenido/a {user.mention} 👋\n\nNuestro equipo te atenderá lo antes posible. "
-                   "Describí tu consulta con el mayor detalle posible.", VIOLETA,
-                   image=img("banner_ticket"), thumbnail=img("logo"))
-    e.add_field(name="📂 Categoría", value=TIPOS[ticket["tipo"]]["nombre"])
-    e.add_field(name="🕒 Abierto", value=f"<t:{ticket['creado']}:R>")
-    e.add_field(name="👤 Usuario", value=user.mention)
-    await canal.send(content=f"{user.mention} {staff_mention(guild)}", embed=e, view=TicketControlView())
+# =========================================================================== #
+#  TARJETA DEL TICKET (persistente): Reclamar / Cerrar / Transcript / Añadir
+# =========================================================================== #
+def TicketControlView(ticket: dict | None = None, guild: discord.Guild | None = None) -> ui.LayoutView:
+    """Con `ticket` arma la tarjeta completa (banner GhostWare arriba); sin parámetros solo registra los botones."""
+    reclamado = bool(ticket and ticket.get("reclamado_por"))
+    items = []
+    if ticket:
+        ping = f"<@{ticket['user_id']}>"
+        if guild:
+            ping += f" {staff_mention(guild)}"
+        items.append(T(ping))
 
-    # DM con el link al ticket
-    try:
+    tipo = TIPOS.get((ticket or {}).get("tipo", "buy"), TIPOS["buy"])
+    numero = f"{ticket['numero']:04d}" if ticket else "----"
+    atiende = f"<@{ticket['reclamado_por']}>" if reclamado else "`Sin reclamar todavía`"
+
+    items.append(card(
+        banner(img("banner_ticket")),
+        head(f"🎫 {neg('TICKET')} #{numero}", f"「 {tipo['emoji']} {tipo['nombre']} 」", img("logo")),
+        gap(),
+        T(cita(f"Bienvenido/a <@{ticket['user_id']}> 👋\n"
+               "Nuestro equipo te atenderá lo antes posible.\n"
+               "Describí tu consulta con el mayor detalle posible para agilizar el proceso.")) if ticket else None,
+        line() if ticket else None,
+        T(f"**👤 Cliente** ❯ <@{ticket['user_id']}>\n\n"
+          f"**🕒 Abierto** ❯ <t:{ticket['creado']}:R>\n\n"
+          f"**🙋 Atiende** ❯ {atiende}") if ticket else None,
+        gap(),
+        ui.ActionRow(
+            Btn(_t_reclamar, label="Reclamado" if reclamado else "Reclamar", emoji="🙋",
+                style=discord.ButtonStyle.success, custom_id="gw:t:claim", disabled=reclamado),
+            Btn(_t_cerrar, label="Cerrar ticket", emoji="🔒", style=discord.ButtonStyle.danger, custom_id="gw:t:close"),
+            Btn(_t_transcript, label="Transcript", emoji="📄", style=discord.ButtonStyle.secondary, custom_id="gw:t:transcript"),
+            Btn(_t_anadir, label="Añadir usuario", emoji="➕", style=discord.ButtonStyle.secondary, custom_id="gw:t:adduser"),
+        ),
+        footer(),
+    ))
+    return Screen(*items, timeout=None)
+
+
+async def _solo_staff(interaction: discord.Interaction) -> bool:
+    if is_staff(interaction.user):
+        return True
+    await interaction.response.send_message(view=aviso("⛔ Solo el staff puede usar este botón."), ephemeral=True)
+    return False
+
+
+async def enviar_intro(canal: discord.TextChannel, user: discord.Member, ticket: dict):
+    """Tarjeta de bienvenida (con el banner de GhostWare) + DM con el link + log."""
+    guild = canal.guild
+    await send(canal, TicketControlView(ticket, guild))
+
+    try:  # DM con el link al ticket
+        v = discord.ui.View()
+        v.add_item(discord.ui.Button(label="Abrir ticket", style=discord.ButtonStyle.link, url=canal.jump_url))
         await user.send(embed=make_embed("🎫 Tu ticket fue creado",
-                                         f"Podés ir a tu ticket desde acá: {canal.jump_url}", VERDE),
-                        view=link_view(canal.jump_url, "Abrir ticket"))
+                                         f"Podés ir a tu ticket desde acá: {canal.jump_url}", VERDE), view=v)
     except (discord.Forbidden, discord.HTTPException):
         pass  # tiene los DMs cerrados
 
@@ -612,164 +999,147 @@ async def enviar_intro(canal: discord.TextChannel, user: discord.Member, ticket:
         ("Canal", canal.mention), ("Número", f"#{ticket['numero']:04d}")], VERDE)
 
 
-async def enviar_resumen_compra(canal: discord.TextChannel, c: dict):
-    lines = [f"**{l['cantidad']}x** {l['nombre']} · {l['plan']} — {money(l['precio'])} c/u" for l in c["lines"]]
-    e = make_embed("🧾 RESUMEN DE TU COMPRA", "\n".join(lines) + f"\n{LINEA}", VERDE,
-                   thumbnail=thumb_de_lineas(c["lines"]))
-    e.add_field(name="Subtotal", value=money(c["subtotal"]))
-    if c["cupon"]:
-        e.add_field(name=f"🎟️ Cupón {c['cupon']}", value=f"-{c['porcentaje']}%")
-    e.add_field(name="💰 Total a pagar", value=f"**{money(c['total'])}**", inline=False)
-    await canal.send(embed=e)
-    await canal.send(embed=make_embed("💳 Método de pago",
-                                      "Elegí cómo querés pagar. Te voy a mostrar los datos para transferir."),
-                     view=PaymentView())
+async def _t_reclamar(interaction: discord.Interaction):
+    if not await _solo_staff(interaction):
+        return
+    t = db.get_ticket(interaction.channel.id)
+    if not t:
+        await interaction.response.send_message(view=aviso("No encontré este ticket."), ephemeral=True)
+        return
+    if t.get("reclamado_por"):
+        await interaction.response.send_message(
+            view=aviso(f"Ya lo reclamó <@{t['reclamado_por']}>."), ephemeral=True)
+        return
+    db.update_ticket(interaction.channel.id, reclamado_por=interaction.user.id)
+    await edit(interaction, TicketControlView(db.get_ticket(interaction.channel.id), interaction.guild), keep=True)
+    await send(interaction.channel, Screen(
+        T(f"<@{t['user_id']}>"),
+        card(head(f"🙋 {neg('TICKET RECLAMADO')}", "Atención personalizada", img("logo")),
+             gap(),
+             T(cita(f"{interaction.user.mention} se va a encargar personalmente de tu caso.")),
+             gap(),
+             T("**¿Qué significa esto?**\nVas a recibir atención prioritaria y seguimiento personalizado hasta que "
+               "tu consulta esté completamente resuelta."),
+             gap(),
+             T("Por favor, mantenete atento a este canal. ¡Gracias por confiar en GhostWare!"),
+             footer(), color=VERDE), timeout=None))
+    await log(interaction.guild, "🙋 Ticket reclamado", [
+        ("Staff", interaction.user.mention), ("Usuario", f"<@{t['user_id']}>"),
+        ("Canal", interaction.channel.mention)], VERDE)
 
 
-# --------------------------------------------------------------------------- #
-# Pagos (persistente)
-# --------------------------------------------------------------------------- #
-class CopyButton(discord.ui.Button):
-    def __init__(self, label: str, valor: str):
-        super().__init__(label=f"Copiar {label}"[:80], emoji="📋", style=discord.ButtonStyle.primary)
-        self.valor = valor
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.send_message(self.valor, ephemeral=True)  # texto plano: fácil de copiar
-
-
-class CopyView(discord.ui.View):
-    def __init__(self, datos: list):
-        super().__init__(timeout=None)
-        for d in datos[:5]:
-            self.add_item(CopyButton(d["label"], d["valor"]))
-
-
-async def _elegir_pago(interaction: discord.Interaction, key: str):
-    canal = interaction.channel
-    t = db.get_ticket(canal.id)
-    if not t or t["tipo"] != "buy":
-        await interaction.response.send_message("Esto solo funciona en un ticket de compra.", ephemeral=True)
+async def _t_cerrar(interaction: discord.Interaction):
+    t = db.get_ticket(interaction.channel.id)
+    if not t:
+        await interaction.response.send_message(view=aviso("No encontré este ticket en la base de datos."), ephemeral=True)
         return
     if interaction.user.id != t["user_id"] and not is_staff(interaction.user):
-        await interaction.response.send_message("Este ticket no es tuyo.", ephemeral=True)
-        return
-    if t.get("pagado"):
-        await interaction.response.send_message("Esta compra ya fue confirmada ✅", ephemeral=True)
-        return
-    pago = db.load_config().get("pagos", {}).get(key)
-    if not pago:
-        await interaction.response.send_message("Ese método no está configurado.", ephemeral=True)
+        await interaction.response.send_message(view=aviso("⛔ No podés cerrar este ticket."), ephemeral=True)
         return
 
-    primera_vez = not t.get("metodo")
-    db.update_ticket(canal.id, metodo=pago["nombre"])
-    db.set_estado(t["user_id"], "pago")
+    async def si(i):
+        await i.response.edit_message(view=Screen(card(T("🔒 Cerrando ticket..."), footer(), color=ROJO)))
+        await cerrar_ticket(i.channel, i.user)
 
-    e = make_embed(f"{pago.get('emoji', '💳')} {pago['nombre'].upper()}",
-                   f"**Total a pagar: {money(t['total'])}**\n{LINEA}", VERDE,
-                   image=img("banner_pago"), thumbnail=pago.get("imagen"))
-    for d in pago.get("datos", []):
-        e.add_field(name=d["label"], value=f"`{d['valor']}`", inline=False)
-    if pago.get("titular"):
-        e.add_field(name="Titular", value=f"```\n{pago['titular']}\n```", inline=False)
-    e.add_field(name="📌 Siguiente paso",
-                value="Transferí el total y enviá el comprobante por acá. "
-                      "Un Staff te entregará el producto al instante.", inline=False)
-    await interaction.response.send_message(embed=e, view=CopyView(pago.get("datos", [])))
+    async def no(i):
+        await i.response.edit_message(view=Screen(card(T("Cancelado. El ticket sigue abierto."), footer())))
 
-    if primera_vez:
-        await canal.send(
-            embed=make_embed("⚠️ ¡ATENCIÓN!",
-                             "Verificá que estés enviando a la cuenta que aparece arriba. "
-                             "Si no enviás a la cuenta correcta, no se te entregará el producto.", ROJO))
-        await canal.send(
-            content=f"{staff_mention(interaction.guild)} 🔔 **Compra pendiente** de <@{t['user_id']}> — "
-                    f"**{money(t['total'])}** por {pago['nombre']}",
-            embed=make_embed("🧾 Pendiente de verificación",
-                             "Staff: cuando verifiques el comprobante, tocá el botón para confirmar y descontar stock."),
-            view=StaffConfirmView())
-        await log(interaction.guild, "💳 Compra pendiente", [
-            ("Usuario", f"<@{t['user_id']}>"), ("Total", money(t["total"])), ("Método", pago["nombre"]),
-            ("Canal", canal.mention)])
+    await interaction.response.send_message(ephemeral=True, view=Screen(card(
+        head("⚠️ " + neg("¿ESTÁS SEGURO?"), "Esta acción no se puede deshacer"),
+        gap(),
+        T(cita("Se guardará el transcript y el canal se borrará en **5 segundos**.")),
+        gap(),
+        ui.ActionRow(Btn(si, label="Sí, cerrar", emoji="🔒", style=discord.ButtonStyle.danger),
+                     Btn(no, label="Cancelar", style=discord.ButtonStyle.secondary)),
+        footer(), color=ROJO), timeout=60))
 
 
-class PaymentView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="Mercado Pago", emoji="💙", style=discord.ButtonStyle.primary, custom_id="gw:pay:mp")
-    async def mp(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await _elegir_pago(interaction, "mp")
-
-    @discord.ui.button(label="Criptomonedas", emoji="🟠", style=discord.ButtonStyle.secondary, custom_id="gw:pay:crypto")
-    async def crypto(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await _elegir_pago(interaction, "crypto")
-
-    @discord.ui.button(label="PayPal", emoji="🅿️", style=discord.ButtonStyle.primary, custom_id="gw:pay:paypal")
-    async def paypal(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await _elegir_pago(interaction, "paypal")
+async def _t_transcript(interaction: discord.Interaction):
+    if not await _solo_staff(interaction):
+        return
+    t = db.get_ticket(interaction.channel.id)
+    if not t:
+        await interaction.response.send_message(view=aviso("No encontré este ticket."), ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    data, nombre = await generar_transcript(interaction.channel, t["numero"])
+    await interaction.followup.send("📄 Transcript generado:", ephemeral=True,
+                                    file=discord.File(io.BytesIO(data), filename=nombre))
 
 
-class StaffConfirmView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
+async def _t_anadir(interaction: discord.Interaction):
+    if not await _solo_staff(interaction):
+        return
 
-    @discord.ui.button(label="Confirmar pago y entregar", emoji="✅", style=discord.ButtonStyle.success,
-                       custom_id="gw:t:paid")
-    async def confirmar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not is_staff(interaction.user):
-            await interaction.response.send_message("⛔ Solo el staff puede confirmar pagos.", ephemeral=True)
-            return
-        t = db.get_ticket(interaction.channel.id)
-        if not t or t.get("pagado"):
-            await interaction.response.send_message("Esta compra ya fue confirmada.", ephemeral=True)
-            return
+    async def elegido(i, values):
+        user = values[0]
+        await i.channel.set_permissions(user, view_channel=True, send_messages=True,
+                                        read_message_history=True, attach_files=True)
+        await i.response.edit_message(view=Screen(card(T(f"✅ {user.mention} fue añadido al ticket."), footer(), color=VERDE)))
+        await i.channel.send(view=Screen(card(
+            T(f"### ➕ {neg('USUARIO AÑADIDO')}\n{user.mention} fue añadido al ticket por {i.user.mention}."), footer()),
+            timeout=None))
 
-        for l in t["items"]:                      # descontar stock
-            db.restar_stock(l["pid"], l["cantidad"])
-        db.update_ticket(interaction.channel.id, pagado=True, confirmado_por=interaction.user.id,
-                         confirmado_en=int(time.time()))
-        db.clear_cart(t["user_id"])               # recién ahora se vacía el carrito
-
-        button.disabled = True
-        await interaction.response.edit_message(view=self)
-        await interaction.channel.send(
-            content=f"<@{t['user_id']}>",
-            embed=make_embed("✅ ¡Pago confirmado!",
-                             f"Gracias por tu compra. {interaction.user.mention} te entrega el producto ahora.",
-                             VERDE, image=img("banner_exito"), thumbnail=img("logo")))
-        productos = ", ".join(f"{l['cantidad']}x {l['nombre']} ({l['plan']})" for l in t["items"])
-        await log(interaction.guild, "💰 Compra confirmada", [
-            ("Usuario", f"<@{t['user_id']}>"), ("Producto", productos), ("Total", money(t["total"])),
-            ("Método", t.get("metodo") or "—"), ("Staff", interaction.user.mention)], VERDE)
+    await interaction.response.send_message(ephemeral=True, view=Screen(card(
+        head("➕ " + neg("AÑADIR USUARIO"), "Elegí a quién querés sumar a este ticket"),
+        gap(),
+        ui.ActionRow(USel(elegido, placeholder="Buscá un usuario...", min_values=1, max_values=1)),
+        footer()), timeout=120))
 
 
-# --------------------------------------------------------------------------- #
-# Controles del ticket (persistente): Cerrar / Reclamar / Transcript / Añadir usuario
-# --------------------------------------------------------------------------- #
+_SPOILER = re.compile(r"\|\|.+?\|\|", re.DOTALL)
+
+
+def _ocultar(s: str) -> str:
+    """Las keys entregadas van con spoiler: no se guardan en el transcript."""
+    return _SPOILER.sub("||[oculto]||", s or "")
+
+
 async def generar_transcript(canal: discord.TextChannel, numero: int):
     lines = [f"Transcript del ticket #{numero:04d} — {canal.name}", "=" * 60]
     async for m in canal.history(limit=None, oldest_first=True):
         ts = m.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
-        lines.append(f"[{ts}] {m.author} ({m.author.id}): {m.content}")
+        lines.append(f"[{ts}] {m.author} ({m.author.id}): {_ocultar(m.content)}")
         for e in m.embeds:
             if e.title:
                 lines.append(f"    [Embed] {e.title}")
             if e.description:
-                lines.append("    " + e.description.replace("\n", "\n    "))
+                lines.append("    " + _ocultar(e.description).replace("\n", "\n    "))
             for f in e.fields:
                 lines.append(f"    • {f.name}: {f.value}".replace("\n", " | "))
+        for tx in _textos_v2(m):  # texto de las tarjetas (Components V2)
+            lines.append("    " + _ocultar(tx).replace("\n", "\n    "))
         for a in m.attachments:
             lines.append(f"    [Adjunto] {a.filename}: {a.url}")
     return "\n".join(lines).encode("utf-8"), f"transcript-{numero:04d}.txt"
+
+
+def _textos_v2(m: discord.Message):
+    """Saca el texto de los mensajes hechos con tarjetas para que aparezca en el transcript."""
+    out = []
+
+    def rec(c):
+        content = getattr(c, "content", None)  # TextDisplay
+        if isinstance(content, str) and content:
+            out.append(content)
+        for ch in getattr(c, "children", None) or []:  # Container / Section / ActionRow
+            rec(ch)
+
+    try:
+        for c in m.components:
+            rec(c)
+    except Exception:
+        pass
+    return out
 
 
 async def cerrar_ticket(canal: discord.TextChannel, cerrador: discord.Member):
     t = db.get_ticket(canal.id)
     data, nombre = await generar_transcript(canal, t["numero"])
     db.update_ticket(canal.id, estado="closed", cerrado_por=cerrador.id, cerrado_en=int(time.time()))
-    await canal.send(embed=make_embed("🔒 Ticket cerrado", "Este canal se eliminará en 5 segundos...", ROJO))
+    await canal.send(view=Screen(card(
+        head("🔒 " + neg("TICKET CERRADO"), "Gracias por confiar en GhostWare"),
+        gap(), T("Este canal se eliminará en **5 segundos**..."), footer(), color=ROJO), timeout=None))
     await log(canal.guild, "🔒 Ticket cerrado", [
         ("Usuario", f"<@{t['user_id']}>"), ("Cerrado por", cerrador.mention),
         ("Staff a cargo", f"<@{t['reclamado_por']}>" if t.get("reclamado_por") else "Sin reclamar"),
@@ -781,96 +1151,239 @@ async def cerrar_ticket(canal: discord.TextChannel, cerrador: discord.Member):
         pass
 
 
-class ConfirmCloseView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=60)
-
-    @discord.ui.button(label="Sí, cerrar", emoji="🔒", style=discord.ButtonStyle.danger)
-    async def si(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.edit_message(content="Cerrando ticket...", embed=None, view=None)
-        await cerrar_ticket(interaction.channel, interaction.user)
-
-    @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.secondary)
-    async def no(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.edit_message(content="Cancelado.", embed=None, view=None)
-
-
-class AddUserView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=120)
-
-    @discord.ui.select(cls=discord.ui.UserSelect, placeholder="Elegí el usuario a añadir", min_values=1, max_values=1)
-    async def elegir(self, interaction: discord.Interaction, select: discord.ui.UserSelect):
-        user = select.values[0]
-        await interaction.channel.set_permissions(user, view_channel=True, send_messages=True,
-                                                  read_message_history=True, attach_files=True)
-        await interaction.response.edit_message(content=f"✅ {user.mention} fue añadido.", view=None)
-        await interaction.channel.send(embed=make_embed(
-            "➕ Usuario añadido", f"{user.mention} fue añadido al ticket por {interaction.user.mention}.", VIOLETA))
+# =========================================================================== #
+#  PAGOS Y ENTREGA
+# =========================================================================== #
+def _pay_row() -> ui.ActionRow:
+    return ui.ActionRow(
+        Btn(lambda i: _elegir_pago(i, "mp"), label="Mercado Pago", emoji="💙",
+            style=discord.ButtonStyle.primary, custom_id="gw:pay:mp"),
+        Btn(lambda i: _elegir_pago(i, "crypto"), label="Criptomonedas", emoji="🟠",
+            style=discord.ButtonStyle.secondary, custom_id="gw:pay:crypto"),
+        Btn(lambda i: _elegir_pago(i, "paypal"), label="PayPal", emoji="🅿️",
+            style=discord.ButtonStyle.primary, custom_id="gw:pay:paypal"),
+    )
 
 
-class TicketControlView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
+def PaymentView() -> ui.LayoutView:
+    """Solo para registrar los botones de pago al iniciar el bot."""
+    return Screen(_pay_row(), timeout=None)
 
-    async def _solo_staff(self, interaction) -> bool:
-        if is_staff(interaction.user):
-            return True
-        await interaction.response.send_message("⛔ Solo el staff puede usar este botón.", ephemeral=True)
-        return False
 
-    @discord.ui.button(label="Cerrar Ticket", emoji="🔒", style=discord.ButtonStyle.danger, custom_id="gw:t:close")
-    async def cerrar(self, interaction: discord.Interaction, button: discord.ui.Button):
+async def enviar_resumen_compra(canal: discord.TextChannel, c: dict, actualizado: bool = False):
+    items = "\n\n".join(
+        f"**{l['cantidad']}x  {l['nombre']}**  ·  {l['plan']}\n-# {money(l['precio'])} c/u" for l in c["lines"])
+    await send(canal, Screen(card(
+        head(f"🧾 {neg('RESUMEN DE COMPRA')}", "Actualizamos tu pedido" if actualizado else "Revisá que esté todo bien",
+             thumb_de_lineas(c["lines"]) or img("logo")),
+        gap(),
+        T(items),
+        line(),
+        T(_caja_totales(c)),
+        T(f"## 💰 {money(c['total'])}"),
+        line(),
+        T(f"### 💳 {neg('¿CÓMO QUERÉS PAGAR?')}\n-# Elegí un método para ver los datos de transferencia."),
+        _pay_row(),
+        footer(), color=VERDE), timeout=None))
+
+
+async def _elegir_pago(interaction: discord.Interaction, key: str):
+    canal = interaction.channel
+    t = db.get_ticket(canal.id)
+    if not t or t["tipo"] != "buy":
+        await interaction.response.send_message(view=aviso("Esto solo funciona en un ticket de compra."), ephemeral=True)
+        return
+    if interaction.user.id != t["user_id"] and not is_staff(interaction.user):
+        await interaction.response.send_message(view=aviso("Este ticket no es tuyo."), ephemeral=True)
+        return
+    if t.get("pagado"):
+        await interaction.response.send_message(view=aviso("Esta compra ya fue confirmada ✅", ok=True), ephemeral=True)
+        return
+    pago = db.load_config().get("pagos", {}).get(key)
+    if not pago:
+        await interaction.response.send_message(view=aviso("Ese método no está configurado."), ephemeral=True)
+        return
+
+    primera_vez = not t.get("metodo")
+    db.update_ticket(canal.id, metodo=pago["nombre"])
+    db.set_estado(t["user_id"], "pago")
+
+    filas = []
+    for d in pago.get("datos", [])[:5]:
+        async def copiar(i, valor=d["valor"]):
+            await i.response.send_message(valor, ephemeral=True)  # texto plano: fácil de copiar
+        filas += [ui.Section(T(f"**{d['label']}**\n`{d['valor']}`"),
+                             accessory=Btn(copiar, label="Copiar", emoji="📋", style=discord.ButtonStyle.primary)),
+                  gap()]
+
+    await reply(interaction, Screen(card(
+        banner(img("banner_pago")),
+        head(f"{pago.get('emoji', '💳')} {neg(pago['nombre'].upper())}", f"Total a pagar  ·  **{money(t['total'])}**",
+             media(pago.get("imagen")) or img("logo")),
+        gap(),
+        filas,
+        T(f"**Titular**\n```\n{pago['titular']}\n```") if pago.get("titular") else None,
+        line(),
+        T(f"### 📌 {neg('SIGUIENTE PASO')}\n" + cita("Transferí el total y enviá el comprobante por acá.\n"
+                                                      "Un Staff te entregará el producto al instante.")),
+        footer(), color=VERDE), timeout=None), ephemeral=False)
+
+    if primera_vez:
+        await canal.send(view=Screen(card(
+            T(f"### ⚠️ {neg('¡ATENCIÓN!')}\n" + cita("Verificá que estés enviando a la cuenta que aparece arriba.\n"
+                                                      "Si no enviás a la cuenta correcta, **no se te entregará el producto**.")),
+            footer(), color=ROJO), timeout=None))
+        await canal.send(view=StaffConfirmView(t, interaction.guild, pago["nombre"]))
+        await log(interaction.guild, "💳 Compra pendiente", [
+            ("Usuario", f"<@{t['user_id']}>"), ("Total", money(t["total"])), ("Método", pago["nombre"]),
+            ("Canal", canal.mention)])
+
+
+def StaffConfirmView(ticket: dict | None = None, guild: discord.Guild | None = None,
+                     metodo: str | None = None, confirmado_por: int | None = None,
+                     entregado: bool = False) -> ui.LayoutView:
+    """Tarjeta para el staff: Confirmar pago → Entregar producto. Sin parámetros solo registra los botones."""
+    items = []
+    if ticket and guild and not confirmado_por:
+        items.append(T(f"{staff_mention(guild)} 🔔 **Compra pendiente**"))
+    hecho = bool(confirmado_por)
+    if entregado:
+        titulo, sub, color = "📦 " + neg("ENTREGADO"), "Pedido completo", VERDE
+    elif hecho:
+        titulo, sub, color = "✅ " + neg("PAGO CONFIRMADO"), "Falta entregar el producto", VERDE
+    else:
+        titulo, sub, color = "🔔 " + neg("PENDIENTE"), "Solo para el Staff", VIOLETA
+
+    detalle = None
+    if ticket:
+        detalle = (f"**👤 Cliente** ❯ <@{ticket['user_id']}>\n\n**💰 Total** ❯ {money(ticket['total'])}\n\n"
+                   f"**💳 Método** ❯ {metodo or ticket.get('metodo') or '—'}"
+                   + (f"\n\n**🙋 Confirmó** ❯ <@{confirmado_por}>" if hecho else ""))
+    ayuda = ("Cuando verifiques el comprobante, confirmá el pago. Se descuenta el stock y se vacía el carrito."
+             if not hecho else ("El producto ya fue entregado." if entregado else
+                                "Tocá **Entregar producto** para enviarle la key o los datos de acceso al cliente."))
+
+    items.append(card(
+        head(titulo, sub),
+        gap(),
+        T(detalle) if detalle else None,
+        gap() if ticket else None,
+        T(cita(ayuda)) if ticket else None,
+        gap() if ticket else None,
+        ui.ActionRow(
+            Btn(_confirmar_pago, label="Pago confirmado" if hecho else "Confirmar pago", emoji="✅",
+                style=discord.ButtonStyle.success, custom_id="gw:t:paid", disabled=hecho),
+            Btn(_entregar, label="Entregado" if entregado else "Entregar producto", emoji="📦",
+                style=discord.ButtonStyle.primary, custom_id="gw:t:deliver", disabled=(not hecho) or entregado),
+        ),
+        footer(), color=color))
+    return Screen(*items, timeout=None)
+
+
+async def _confirmar_pago(interaction: discord.Interaction):
+    if not await _solo_staff(interaction):
+        return
+    t = db.get_ticket(interaction.channel.id)
+    if not t or t.get("pagado"):
+        await interaction.response.send_message(view=aviso("Esta compra ya fue confirmada."), ephemeral=True)
+        return
+
+    for l in t["items"]:  # descontar stock
+        db.restar_stock(l["pid"], l["cantidad"])
+    db.update_ticket(interaction.channel.id, pagado=True, confirmado_por=interaction.user.id,
+                     confirmado_en=int(time.time()))
+    db.clear_cart(t["user_id"])  # recién ahora se vacía el carrito
+
+    t = db.get_ticket(interaction.channel.id)
+    await edit(interaction, StaffConfirmView(t, interaction.guild, t.get("metodo"), interaction.user.id), keep=True)
+    await send(interaction.channel, Screen(
+        T(f"<@{t['user_id']}>"),
+        card(banner(img("banner_exito")),
+             head("✅ " + neg("¡PAGO CONFIRMADO!"), "Gracias por tu compra", img("logo")),
+             gap(),
+             T(cita(f"{interaction.user.mention} te entrega el producto en breve.")),
+             footer(), color=VERDE), timeout=None))
+    productos = ", ".join(f"{l['cantidad']}x {l['nombre']} ({l['plan']})" for l in t["items"])
+    await log(interaction.guild, "💰 Compra confirmada", [
+        ("Usuario", f"<@{t['user_id']}>"), ("Producto", productos), ("Total", money(t["total"])),
+        ("Método", t.get("metodo") or "—"), ("Staff", interaction.user.mention)], VERDE)
+
+
+async def _entregar(interaction: discord.Interaction):
+    if not await _solo_staff(interaction):
+        return
+    t = db.get_ticket(interaction.channel.id)
+    if not t or not t.get("pagado"):
+        await interaction.response.send_message(view=aviso("Primero confirmá el pago."), ephemeral=True)
+        return
+    await interaction.response.send_modal(EntregaModal())
+
+
+class EntregaModal(ui.Modal, title="📦 Entrega del producto"):
+    datos = ui.Label(text="Key / datos de acceso",
+                     description="Le llega al cliente oculta con spoiler (ticket y DM). No queda en el transcript.",
+                     component=ui.TextInput(style=discord.TextStyle.paragraph, max_length=1500,
+                                            placeholder="Key, usuario/contraseña, link de descarga..."))
+    nota = ui.Label(text="Nota para el cliente (opcional)",
+                    component=ui.TextInput(required=False, max_length=300, placeholder="Ej: ejecutá como administrador"))
+
+    async def on_submit(self, interaction: discord.Interaction):
         t = db.get_ticket(interaction.channel.id)
-        if not t:
-            await interaction.response.send_message("No encontré este ticket en la base de datos.", ephemeral=True)
+        if not is_staff(interaction.user) or not t or not t.get("pagado"):
+            await interaction.response.send_message(view=aviso("⛔ No se pudo registrar la entrega."), ephemeral=True)
             return
-        if interaction.user.id != t["user_id"] and not is_staff(interaction.user):
-            await interaction.response.send_message("⛔ No podés cerrar este ticket.", ephemeral=True)
-            return
-        await interaction.response.send_message(
-            embed=make_embed("⚠️ ¿Estás seguro?", "Se guardará el transcript y el canal se borrará en 5 segundos."),
-            view=ConfirmCloseView(), ephemeral=True)
-
-    @discord.ui.button(label="Reclamar", emoji="🙋", style=discord.ButtonStyle.success, custom_id="gw:t:claim")
-    async def reclamar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not await self._solo_staff(interaction):
-            return
+        clave = self.datos.component.value.strip().replace("||", "| |")
+        nota = (self.nota.component.value or "").strip()
+        db.update_ticket(interaction.channel.id, entregado=True, entregado_por=interaction.user.id,
+                         entregado_en=int(time.time()))
         t = db.get_ticket(interaction.channel.id)
-        if not t:
-            await interaction.response.send_message("No encontré este ticket.", ephemeral=True)
-            return
-        if t.get("reclamado_por"):
-            await interaction.response.send_message(f"Ya lo reclamó <@{t['reclamado_por']}>.", ephemeral=True)
-            return
-        db.update_ticket(interaction.channel.id, reclamado_por=interaction.user.id)
-        button.disabled = True
-        await interaction.response.edit_message(view=self)
-        await interaction.channel.send(
-            content=f"<@{t['user_id']}>",
-            embed=make_embed("🙋 ¡Tu ticket fue reclamado!",
-                             f"{interaction.user.mention} se va a encargar personalmente de tu caso.\n\n"
-                             "Vas a recibir atención prioritaria hasta que tu consulta esté resuelta. "
-                             "Mantenete atento a este canal.", VERDE))
-        await log(interaction.guild, "🙋 Ticket reclamado", [
-            ("Staff", interaction.user.mention), ("Usuario", f"<@{t['user_id']}>"),
-            ("Canal", interaction.channel.mention)], VERDE)
+        await edit(interaction, StaffConfirmView(t, interaction.guild, t.get("metodo"),
+                                                 t.get("confirmado_por"), entregado=True), keep=True)
 
-    @discord.ui.button(label="Transcript", emoji="📄", style=discord.ButtonStyle.secondary, custom_id="gw:t:transcript")
-    async def transcript(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not await self._solo_staff(interaction):
-            return
-        t = db.get_ticket(interaction.channel.id)
-        if not t:
-            await interaction.response.send_message("No encontré este ticket.", ephemeral=True)
-            return
-        await interaction.response.defer(ephemeral=True)
-        data, nombre = await generar_transcript(interaction.channel, t["numero"])
-        await interaction.followup.send("📄 Transcript generado:", ephemeral=True,
-                                        file=discord.File(io.BytesIO(data), filename=nombre))
+        tut = db.load_config().get("tutorials_channel_id")
+        await send(interaction.channel, Screen(
+            T(f"<@{t['user_id']}>"),
+            card(banner(img("banner_exito")),
+                 head("📦 " + neg("¡TU PEDIDO ESTÁ LISTO!"), f"Entregado por {interaction.user.display_name}", img("logo")),
+                 gap(),
+                 T(f"### 🔑 {neg('TU ACCESO')}\n||{clave}||"),
+                 T(cita(nota)) if nota else None,
+                 line(),
+                 T(f"**📚 Tutoriales** ❯ <#{tut}>") if tut else None,
+                 T("-# Tocá el recuadro oculto para verlo. No compartas tus datos con nadie."),
+                 footer(), color=VERDE), timeout=None))
 
-    @discord.ui.button(label="Añadir Usuario", emoji="➕", style=discord.ButtonStyle.secondary, custom_id="gw:t:adduser")
-    async def anadir(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not await self._solo_staff(interaction):
-            return
-        await interaction.response.send_message("¿A quién querés añadir al ticket?", view=AddUserView(), ephemeral=True)
+        try:  # copia por DM
+            v = discord.ui.View()
+            v.add_item(discord.ui.Button(label="Ir al ticket", style=discord.ButtonStyle.link,
+                                         url=interaction.channel.jump_url))
+            user = await get_member(interaction.guild, t["user_id"])
+            if user:
+                await user.send(embed=make_embed("📦 Tu pedido está listo",
+                                                 f"**Tu acceso:**\n||{clave}||" + (f"\n\n{nota}" if nota else ""), VERDE),
+                                view=v)
+        except (discord.Forbidden, discord.HTTPException):
+            pass  # tiene los DMs cerrados
+
+        productos = ", ".join(f"{l['cantidad']}x {l['nombre']} ({l['plan']})" for l in t["items"])
+        await log(interaction.guild, "📦 Entrega realizada", [
+            ("Usuario", f"<@{t['user_id']}>"), ("Producto", productos), ("Staff", interaction.user.mention),
+            ("Canal", interaction.channel.mention)], VERDE)  # la key NO se loguea
+
+
+# =========================================================================== #
+#  PANTALLAS DE ADMIN (las usa main.py)
+# =========================================================================== #
+def stats_screen(s: dict) -> ui.LayoutView:
+    return Screen(card(
+        head(f"📊 {neg('ESTADÍSTICAS')}", "Resumen de GhostWare", img("logo")),
+        gap(),
+        T(f"### 🎫 {neg('TICKETS')}\n```\nTotales    {s['total']}\nAbiertos   {s['abiertos']}\nCerrados   {s['cerrados']}\n```"),
+        T(f"### 📂 {neg('POR TIPO')}\n```\nCompra     {s['buy']}\nSoporte    {s['support']}\nHWID       {s['hwid']}\n```"),
+        T(f"### 💰 {neg('VENTAS')}\n```\nConfirmadas  {s['ventas']}\nIngresos     {money(s['ingresos'])}\n```"),
+        footer()))
+
+
+def texto_screen(titulo: str, cuerpo: str, ok: bool = True, imagen: str | None = None) -> ui.LayoutView:
+    return Screen(card(banner(imagen), head(titulo), gap(), T(cuerpo[:3500]), footer(),
+                       color=VERDE if ok else VIOLETA))

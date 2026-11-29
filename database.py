@@ -158,6 +158,20 @@ def add_to_cart(uid, pid, plan_nombre):
     _save_cart(uid, cart)
 
 
+def remove_from_cart(uid, pid, plan_nombre):
+    """Quita 1 unidad de ese producto/plan (si queda en 0 se elimina la línea)."""
+    cart = get_cart(uid)
+    for it in cart["items"]:
+        if it["pid"] == pid and it["plan"] == plan_nombre:
+            it["cantidad"] -= 1
+            if it["cantidad"] <= 0:
+                cart["items"].remove(it)
+            break
+    if not cart["items"]:
+        cart["cupon"] = None
+    _save_cart(uid, cart)
+
+
 def set_cupon(uid, codigo):
     cart = get_cart(uid)
     cart["cupon"] = codigo.strip().upper() if codigo else None
@@ -241,6 +255,13 @@ def ticket_abierto_de(user_id, tipo):
     return None
 
 
+def compras_de(user_id, limite=5):
+    """Compras confirmadas de un usuario, las más nuevas primero."""
+    ts = [t for t in _tdata()["tickets"].values() if t["user_id"] == user_id and t.get("pagado")]
+    ts.sort(key=lambda t: t.get("confirmado_en") or t["creado"], reverse=True)
+    return ts[:limite]
+
+
 def stats():
     ts = list(_tdata()["tickets"].values())
     ventas = [t for t in ts if t.get("pagado")]
@@ -303,3 +324,10 @@ def set_categoria_campo(cat, campo, valor):
         _write(PRODUCTOS_PATH, data)
         return True
     return False
+
+
+def limpiar_imagenes_config():
+    """Vacía config.json -> "imagenes" para que el bot use los archivos de la carpeta imagenes/."""
+    cfg = _read(CONFIG_PATH, {})
+    cfg["imagenes"] = {k: "" for k in (cfg.get("imagenes") or {})}
+    _write(CONFIG_PATH, cfg)
