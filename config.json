@@ -8,15 +8,15 @@
   "web_url": "https://discord.gg/hkNtyBH8vk",
 
   "imagenes": {
-    "logo": "https://i.postimg.cc/K8GmX4bL/Logotipo.png",
-    "footer_icon": "https://i.postimg.cc/K8GmX4bL/Logotipo.png",
-    "banner_panel": "https://i.postimg.cc/bwVq6YTD/Banner.png",
-    "banner_catalogo": "https://i.postimg.cc/mgHmn833/Catalogo.png",
-    "banner_carrito": "https://i.postimg.cc/FKbDrzBm/image.png",
-    "banner_pago": "https://i.postimg.cc/yYwP00qB/image.png",
-    "banner_ticket": "https://i.postimg.cc/hvN9bRYS/image.png",
-    "banner_tickets": "https://i.postimg.cc/hvN9bRYS/image.png",
-    "banner_exito": "https://i.postimg.cc/nzP7ptpb/image.png"
+    "logo": "https://i.postimg.cc/x8qb25sN/Logotipo.png",
+    "footer_icon": "https://i.postimg.cc/x8qb25sN/Logotipo.png",
+    "banner_panel": "https://i.postimg.cc/DZC3GP2h/Banner-Ghost-Ware-Store.png",
+    "banner_catalogo": "https://i.postimg.cc/RVWGFM3m/Catalogo.png",
+    "banner_carrito": "https://i.postimg.cc/pXmkT29b/Carrito.png",
+    "banner_pago": "https://i.postimg.cc/8P7w51FS/Compra-segura.png",
+    "banner_ticket": "https://i.postimg.cc/qMNQRktk/Soporte.png",
+    "banner_tickets": "https://i.postimg.cc/DZC3GP2h/Banner-Ghost-Ware-Store.png",
+    "banner_exito": "https://i.postimg.cc/BQjN6qjr/Exito.png"
   },
 
   "pagos": {
@@ -29,25 +29,6 @@
         {"label": "Alias", "valor": "ghostwarestore.mp"}
       ],
       "titular": "Lucio Tomas Ledesma Urquiza\nBanco: Mercado Pago (cuenta digital)"
-    },
-    "crypto": {
-      "nombre": "Criptomonedas",
-      "emoji": "🟠",
-      "imagen": "",
-      "datos": [
-        {"label": "Binance Pay ID", "valor": "PONE_TU_ID"},
-        {"label": "USDT (TRC20)", "valor": "PONE_TU_WALLET"}
-      ],
-      "titular": ""
-    },
-    "paypal": {
-      "nombre": "PayPal",
-      "emoji": "🅿️",
-      "imagen": "",
-      "datos": [
-        {"label": "Email PayPal", "valor": "tu@email.com"}
-      ],
-      "titular": ""
     }
   }
 }
