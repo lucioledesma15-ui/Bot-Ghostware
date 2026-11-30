@@ -16,12 +16,21 @@ import os
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
+# En Railway: montá un Volume y poné la variable DATA_DIR=/data. Así stock, cupones, tickets
+# y config sobreviven a cada deploy. Sin esa variable todo funciona igual que en tu PC.
+_EXT = os.getenv("DATA_DIR")
+DATA_DIR = _EXT or os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
+_RAIZ = DATA_DIR if _EXT else BASE_DIR
 
-CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
-PRODUCTOS_PATH = os.path.join(BASE_DIR, "productos.json")
-CUPONES_PATH = os.path.join(BASE_DIR, "cupones.json")
+CONFIG_PATH = os.path.join(_RAIZ, "config.json")
+PRODUCTOS_PATH = os.path.join(_RAIZ, "productos.json")
+CUPONES_PATH = os.path.join(_RAIZ, "cupones.json")
+if _EXT:  # primera vez en el volumen: copia los archivos base del proyecto
+    for _n in ("productos.json", "cupones.json"):
+        if not os.path.exists(os.path.join(_RAIZ, _n)) and os.path.exists(os.path.join(BASE_DIR, _n)):
+            import shutil
+            shutil.copyfile(os.path.join(BASE_DIR, _n), os.path.join(_RAIZ, _n))
 CARTS_PATH = os.path.join(DATA_DIR, "carts.json")
 TICKETS_PATH = os.path.join(DATA_DIR, "tickets.json")
 
@@ -46,7 +55,12 @@ def _write(path, data):
 
 def load_config():
     """Se lee en cada uso, así podés editar config.json sin reiniciar el bot."""
-    return _read(CONFIG_PATH, {})
+    try:  # base: variable CONFIG_JSON (Railway); encima, lo que guardó el bot en config.json
+        cfg = json.loads(os.getenv("CONFIG_JSON") or "{}")
+    except json.JSONDecodeError:
+        cfg = {}
+    cfg.update(_read(CONFIG_PATH, {}))
+    return cfg
 
 
 # --------------------------------------------------------------------------- #
@@ -262,10 +276,21 @@ def compras_de(user_id, limite=5):
     return ts[:limite]
 
 
+def ticket_por_resena_msg(msg_id):
+    """Compra a la que pertenece un mensaje de reseña enviado por DM."""
+    for t in _tdata()["tickets"].values():
+        if t.get("resena_msg_id") == msg_id:
+            return t
+    return None
+
+
 def stats():
     ts = list(_tdata()["tickets"].values())
     ventas = [t for t in ts if t.get("pagado")]
+    cal = [t["estrellas"] for t in ts if t.get("estrellas")]
     return {
+        "resenas": len(cal),
+        "promedio": round(sum(cal) / len(cal), 1) if cal else 0,
         "total": len(ts),
         "abiertos": sum(1 for t in ts if t["estado"] == "open"),
         "cerrados": sum(1 for t in ts if t["estado"] == "closed"),
@@ -281,13 +306,13 @@ def stats():
 # Imágenes (se cargan con /admin_imagen, sin tocar los JSON a mano)
 # --------------------------------------------------------------------------- #
 def set_config_imagen(clave, url):
-    cfg = _read(CONFIG_PATH, {})
+    cfg = load_config()
     cfg.setdefault("imagenes", {})[clave] = url
     _write(CONFIG_PATH, cfg)
 
 
 def set_pago_imagen(metodo, url):
-    cfg = _read(CONFIG_PATH, {})
+    cfg = load_config()
     if metodo not in cfg.get("pagos", {}):
         return False
     cfg["pagos"][metodo]["imagen"] = url
@@ -328,6 +353,6 @@ def set_categoria_campo(cat, campo, valor):
 
 def limpiar_imagenes_config():
     """Vacía config.json -> "imagenes" para que el bot use los archivos de la carpeta imagenes/."""
-    cfg = _read(CONFIG_PATH, {})
+    cfg = load_config()
     cfg["imagenes"] = {k: "" for k in (cfg.get("imagenes") or {})}
     _write(CONFIG_PATH, cfg)

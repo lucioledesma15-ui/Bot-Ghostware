@@ -1,41 +1,90 @@
-# GhostWare — Bot de ventas y tickets (v4 · premium gamer)
+# 👻 GhostWare Store — Bot de ventas y tickets para Discord
 
-## Qué hay de nuevo
-- **Foto de cada videojuego:** al elegir un juego en el catálogo aparece su banner (CS2, GTA V / FiveM, Rob Run, Rust, Blood Strike, MTA). Las fichas de producto muestran la foto de su juego si el producto no tiene imágenes propias.
-- **Banner de GhostWare** al inicio de cada ticket, en el panel de compras, el carrito, el pago y los paneles de tickets. El logo GW va como miniatura al costado.
-- **Sin hosting:** las imágenes viajan con el bot, en la carpeta `imagenes/`. Si preferís links (postimg, etc.), siguen funcionando y tienen prioridad.
-- **Estilo gamer:** títulos en negrita-sans (𝗖𝗘𝗡𝗧𝗥𝗢 𝗗𝗘 𝗖𝗢𝗠𝗣𝗥𝗔𝗦), subtítulos en versalitas, citas con `>`, tablas de planes y totales en bloques de código, medidor de stock `▰▰▰▱▱▱`, marcadores `▸` `❯` `✦`.
-- **Entrega de productos:** después de **Confirmar pago**, el Staff toca **Entregar producto**, pega la key o los datos y el bot se los manda al cliente en el ticket (oculta con spoiler) y por DM. La key no queda en el log ni en el transcript.
-- **Mis pedidos:** botón en el panel con las últimas 5 compras confirmadas del cliente.
-- El bot muestra "Jugando a GhostWare Store · /panel".
+Bot premium (discord.py ≥ 2.7, Components V2) para vender software y cuentas de juegos: catálogo por juego, carrito, cupones, tickets de compra, pago por **Mercado Pago** y **PayPal**, entrega del producto, anuncio de cada compra, reseñas por estrellas y stats.
 
-## Cómo actualizar
-1. Extraé este zip **sobre la carpeta de tu bot** (reemplaza `main.py`, `views.py`, `database.py`, `requirements.txt` y agrega `imagenes/`).
-2. **No se pisa** tu `config.json`, `productos.json`, `cupones.json` ni `data/`.
-3. `pip install -U -r requirements.txt`
-4. Iniciá el bot y, como admin, corré **`/admin_imagen_local`**: vacía los links viejos de `config.json` para que usen los archivos de `imagenes/`.
-5. Borrá los paneles viejos y publicá de nuevo `/panel` y `/ticket_panel`.
+## ✨ Funciones
+- **Panel `/panel`** con menú de 13 categorías (CUENTAS, COUNTER STRIKE, GTA / FIVEM, ROB RUN, RUST, BLOOD STRIKE, MTA, RAINBOW SIX, CALL OF DUTY, FORTNITE, TARKOV, WARDOS, OTROS), 58 productos y banner propio por juego.
+- **Precios en USD y ARS** (cotización editable en `config.json`).
+- **Carrito persistente**, cupones (`cupones.json`), stock con "Agotado" y productos "Próximamente" si el precio es 0.
+- **Ticket privado** `🛒-compra-usuario` con banner GhostWare, métodos de pago con botón *Copiar*, **Confirmar pago** / **Entregar producto** (la key va por spoiler + DM y no queda en logs ni transcript).
+- **Herramientas de ticket:** reclamar, cerrar (transcript a logs), agregar usuario, DM al cliente.
+- **🛒 Canal de compras:** al confirmar el pago se publica quién compró, qué producto, foto y staff.
+- **⭐ Reseñas:** el cliente recibe un DM para calificar de 1 a 5 estrellas y luego puede escribir una reseña detallada que el bot publica en el canal de reseñas.
+- `/stats` (tickets, ventas, ingresos, promedio de reseñas), `/admin_stock`, `/admin_cupon`, `/admin_imagen`, `/admin_imagen_local`.
 
-## Carpeta `imagenes/`
-| Archivo | Dónde se ve |
+## 📁 Estructura
+```
+bot.py                código principal y comandos
+views.py              pantallas, botones y flujos
+database.py           persistencia JSON
+productos.json        categorías, productos, planes, stock
+cupones.json          cupones
+config.example.json   plantilla de configuración (copiala a config.json)
+imagenes/             banners y logo (viajan con el bot, sin hosting)
+Procfile              worker para Railway
+requirements.txt
+```
+
+## 🚀 Instalación local
+1. Python 3.11+ (recomendado 3.12).
+2. `pip install -r requirements.txt`
+3. Copiá `config.example.json` → `config.json` y completá token e IDs.
+4. `python bot.py`
+5. En Discord, como admin: `/panel` y `/ticket_panel` en los canales que quieras.
+
+### Bot en el Developer Portal
+- Creá la app en https://discord.com/developers/applications → *Bot* → copiá el token.
+- Intents: **Server Members Intent** activado.
+- Invitación con scopes `bot` y `applications.commands`, permisos: Administrar canales, Ver canales, Enviar mensajes, Adjuntar archivos, Leer historial, Administrar roles/permisos de canal.
+
+## ⚙️ config.json
+| Clave | Qué es |
 |---|---|
-| `ghostware.jpg` | Banner general: panel, catálogo, carrito, pago, **inicio de ticket**, compra exitosa |
-| `logo.png` | Miniatura al costado de casi todas las tarjetas |
-| `cs2.jpg` · `gta-v-fivem.jpg` · `rob-run.jpg` · `rust.jpg` · `blood-strike.jpg` · `mta.jpg` | Banner de cada juego (catálogo y fichas) |
+| `token` | Token del bot (o variable `DISCORD_TOKEN`) |
+| `guild_id` | ID del servidor |
+| `staff_role_id` | Rol que atiende tickets y usa los comandos admin |
+| `ticket_category_id` | Categoría donde se crean los tickets |
+| `log_channel_id` | Canal de logs del staff |
+| `ventas_channel_id` | **Canal público donde se anuncia cada compra** |
+| `resenas_channel_id` | **Canal donde se publican las reseñas** |
+| `tutorials_channel_id` | Canal de tutoriales (opcional) |
+| `cotizacion_ars` | Pesos por dólar para mostrar el ≈ en ARS |
+| `imagenes` | Links opcionales que pisan los archivos de `imagenes/` |
+| `pagos.mp` / `pagos.paypal` | Nombre, titular y lista `datos` (alias, CVU, link de pago…) |
 
-- Para cambiar una imagen, reemplazá el archivo con **el mismo nombre** (`.jpg`, `.png`, `.webp` o `.gif`) y reiniciá.
-- Para una categoría nueva, guardá `imagenes/<nombre-en-minúsculas-con-guiones>.jpg` (ej. categoría "Valorant" → `valorant.jpg`).
-- Imágenes de un producto, en `productos.json`: `"imagen": "nixware.jpg"` (archivo de `imagenes/`) o un link; `"galeria"` admite hasta 3 más. `thumbnail` es la miniatura lateral.
-- Tamaño recomendado: banners 16:9 (1280×720 va perfecto), miniaturas cuadradas.
-- Prioridad: link en `config.json`/`productos.json` > archivo de `imagenes/`. Con `/admin_imagen` podés fijar un link para cualquier lugar.
+Activá el modo desarrollador de Discord (Ajustes → Avanzado) y click derecho → *Copiar ID* para obtener cada ID.
 
-## Comandos (solo Staff)
-`/panel` · `/ticket_panel` · `/stats` · `/admin_stock` · `/admin_cupon` · `/admin_imagen` · `/admin_imagen_local`
+## 🛍️ productos.json
+```json
+{ "id": "nixware", "nombre": "Nixware", "categoria": "COUNTER STRIKE", "etiqueta": "UNDETECTED",
+  "descripcion": "…", "caracteristicas": ["Aimbot", "ESP"], "stock": 30,
+  "planes": [ { "nombre": "1 Día", "precio": 5 }, { "nombre": "1 Semana", "precio": 10 } ] }
+```
+`precio` está en USD; el ARS se calcula con `cotizacion_ars`. Precio `0` = "Próximamente". Para una imagen propia de un producto: `"imagen": "nixware.jpg"` (archivo de `imagenes/`) o un link; `"galeria"` admite hasta 3 más.
 
-## Flujo
-`/panel` → juego → producto → plan → carrito (cupón / quitar) → **Pagar** → ticket `🛒-compra-usuario` con banner GhostWare → método de pago (datos con botón Copiar) → Staff **Confirmar pago** → **Entregar producto**.
+## 🖼️ Imágenes (`imagenes/`)
+`ghostware.jpg` (panel, inicio de ticket) · `logo.png` · `catalogo.jpg` · `carrito.jpg` · `compra-segura.jpg` (pago) · `exito.jpg` · `soporte.jpg` · un banner por juego (`cs2`, `gta-v-fivem`, `rob-run`, `rust`, `blood-strike`, `mta`, `rainbow-six`, `call-of-duty`, `fortnite`, `cuentas`). Reemplazá el archivo con el mismo nombre para cambiarlo. Para una categoría nueva usá `imagenes/<nombre-en-minusculas-con-guiones>.jpg`. Los links de `config.json` tienen prioridad sobre los archivos.
 
-## Notas
-- Los botones **Copiar** de un pago dejan de funcionar si reiniciás el bot; el resto sigue andando.
+## 🔁 Flujo
+`/panel` → juego → producto → plan → carrito (cupón) → **Pagar** → ticket → método de pago → Staff **Confirmar pago** →
+  ① anuncio en el canal de compras ② DM al cliente con estrellas ③ reseña detallada en el canal de reseñas → Staff **Entregar producto**.
+
+## ☁️ Deploy en Railway (paso a paso)
+1. Subí el proyecto a GitHub (**sin** `config.json`: ya está en `.gitignore`).
+2. En https://railway.app → *New Project* → *Deploy from GitHub repo* → elegí el repo. Railway detecta el `Procfile` (`worker: python bot.py`).
+3. Pestaña **Variables** y agregá:
+   - `DISCORD_TOKEN` = token del bot
+   - `CONFIG_JSON` = el contenido de tu config **sin el token**, en una sola línea (copiá `config.example.json`, completá IDs y pagos, quitá la clave `token` y pegalo)
+   - `DATA_DIR` = `/data`
+4. Pestaña **Volumes** → *New Volume* → *Mount path* `/data`. Ahí se guardan stock, cupones, tickets, carritos y reseñas para que no se pierdan en cada deploy.
+5. *Deploy*. En *Logs* debe aparecer "Conectado como …".
+6. Si cambiás `productos.json` en GitHub después del primer deploy, borrá `productos.json` del volumen (o editá stock con `/admin_stock`): el volumen conserva la copia original.
+
+## 🔒 Seguridad
+- **Nunca** subas `config.json` ni el token a GitHub. Si el token se filtró, regeneralo en el Developer Portal.
+- El bot solo vende por Mercado Pago y PayPal. Para sumar cripto hay que agregar su botón en `_pay_row` de `views.py` y agregar el método a `METODOS_ACTIVOS`.
+
+## 📝 Notas
 - Discord limita cada mensaje a 40 componentes: el catálogo muestra 5 productos por página y el carrito 6 líneas.
-- Las imágenes locales se adjuntan al mensaje; por eso están optimizadas (~200 KB cada una).
+- Los botones *Copiar* dejan de funcionar al reiniciar el bot; el resto es persistente.
+- Si el cliente tiene los DMs cerrados, no recibe la encuesta y el log del staff lo avisa.

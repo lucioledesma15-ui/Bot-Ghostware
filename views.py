@@ -53,6 +53,15 @@ def money(x) -> str:
     return f"${x:,.0f}" if x == int(x) else f"${x:,.2f}"
 
 
+def ars(usd) -> str:
+    """Equivalente en pesos argentinos (config.json -> "cotizacion_ars", por defecto 1200)."""
+    try:
+        r = float(db.load_config().get("cotizacion_ars") or 1200)
+    except (TypeError, ValueError):
+        r = 1200.0
+    return "AR$ " + f"{float(usd) * r:,.0f}".replace(",", ".")
+
+
 # --------------------------------------------------------------------------- #
 # Tipografía gamer: negrita-sans (𝗔𝗕𝗖), versalitas (ᴀʙᴄ), medidores
 # --------------------------------------------------------------------------- #
@@ -157,7 +166,8 @@ def img(key: str):
     u = (cfg.get("imagenes") or {}).get(key)
     if key == "logo" and not u:
         u = cfg.get("logo_url")
-    por_defecto = "logo" if key in ("logo", "footer_icon") else GENERAL
+    por_defecto = {"logo": "logo", "footer_icon": "logo", "banner_carrito": "carrito", "banner_catalogo": "catalogo",
+                   "banner_pago": "compra-segura", "banner_exito": "exito", "banner_tickets": "soporte"}.get(key, GENERAL)
     return media(u, por_defecto)
 
 
@@ -395,7 +405,7 @@ def PanelView() -> ui.LayoutView:
         line(),
         T(f"### 🎮 {neg('JUEGOS')}\n{juegos}\n\n-# 📦 {en_stock} productos disponibles ahora"),
         line(),
-        T(f"### 💳 {neg('PAGOS')}\n`Mercado Pago`  `Cripto`  `PayPal`"),
+        T(f"### 💳 {neg('PAGOS')}\n`Mercado Pago`  `PayPal`"),
         gap(),
         ui.ActionRow(cat_select(persistent=True)),
         ui.ActionRow(
@@ -507,8 +517,8 @@ def catalog_screen(cat: str, page: int = 0) -> ui.LayoutView:
             Btn(nxt, emoji="▶️", style=discord.ButtonStyle.secondary, disabled=page >= pages - 1),
         )
 
-    disponibles = [p for p in prods if p["stock"] > 0]
-    desde = f"  ·  desde **{money(min(db.precio_minimo(p) for p in disponibles))}**" if disponibles else ""
+    disponibles = [p for p in prods if p["stock"] > 0 and not _sin_precio(p)]
+    desde = f"  ·  desde **{money(min(_desde(p) for p in disponibles))}**" if disponibles else ""
     sub = f"⌁ {len(prods)} producto{'s' if len(prods) != 1 else ''}{desde}"
 
     return Screen(card(
@@ -532,9 +542,27 @@ async def _noop(interaction: discord.Interaction):
     await interaction.response.defer()
 
 
+def _planes_validos(p: dict) -> list:
+    return [pl for pl in p["planes"] if pl["precio"] > 0]
+
+
+def _sin_precio(p: dict) -> bool:
+    """Producto cargado pero con el precio todavía en 0: se muestra, pero no se puede comprar."""
+    return not _planes_validos(p)
+
+
+def _desde(p: dict):
+    return min(pl["precio"] for pl in _planes_validos(p))
+
+
+def _precio_txt(precio) -> str:
+    return money(precio) if precio > 0 else "a definir"
+
+
 def _fila_producto(p: dict) -> ui.Section:
     pid = p["id"]
     agotado = p["stock"] <= 0
+    sin_precio = _sin_precio(p)
 
     async def abrir(interaction: discord.Interaction):
         prod = db.get_producto(pid)
@@ -546,13 +574,16 @@ def _fila_producto(p: dict) -> ui.Section:
 
     if agotado:
         txt = f"### ~~{p['nombre']}~~\n-# 🟥 Agotado por ahora"
+    elif sin_precio:
+        txt = f"### ▸ {p['nombre']}\n-# 🕒 Próximamente  ·  precio a definir"
     else:
         et = f"  ·  {p['etiqueta']}" if p.get("etiqueta") else ""
         txt = (f"### ▸ {p['nombre']}{et}\n"
-               f"-# 💎 desde **{money(db.precio_minimo(p))}**   ·   {stock_corto(p['stock'])}")
-    btn = Btn(abrir, label="Agotado" if agotado else "Ver producto",
-              style=discord.ButtonStyle.secondary if agotado else discord.ButtonStyle.primary,
-              disabled=agotado)
+               f"-# 💎 desde **{money(_desde(p))}**   ·   {stock_corto(p['stock'])}")
+    bloqueado = agotado or sin_precio
+    btn = Btn(abrir, label="Agotado" if agotado else ("Próximamente" if sin_precio else "Ver producto"),
+              style=discord.ButtonStyle.secondary if bloqueado else discord.ButtonStyle.primary,
+              disabled=bloqueado)
     return ui.Section(T(txt), accessory=btn)
 
 
@@ -572,7 +603,7 @@ def product_screen(pid: str, idx: int = 0) -> ui.LayoutView:
         descripcion += "\n\n" + "\n\n".join(f"✦ {f}" for f in feats)
 
     ancho = max(len(pl["nombre"]) for pl in p["planes"])
-    tabla = "\n".join(f"{'▸' if i == idx else ' '} {pl['nombre']:<{ancho}}   {money(pl['precio']):>8}"
+    tabla = "\n".join(f"{'▸' if i == idx else ' '} {pl['nombre']:<{ancho}}   {_precio_txt(pl['precio']):>8}  {(ars(pl['precio']) if pl['precio'] > 0 else ''):>13}"
                       for i, pl in enumerate(p["planes"]))
 
     # Banner: imágenes propias del producto o, si no tiene, la foto del videojuego
@@ -588,6 +619,9 @@ def product_screen(pid: str, idx: int = 0) -> ui.LayoutView:
             await interaction.response.send_message(view=aviso("❌ Este producto se agotó."), ephemeral=True)
             return
         pl = prod["planes"][min(idx, len(prod["planes"]) - 1)]
+        if pl["precio"] <= 0:
+            await interaction.response.send_message(view=aviso("🕒 Este plan todavía no tiene precio."), ephemeral=True)
+            return
         db.add_to_cart(interaction.user.id, pid, pl["nombre"])
         await edit(interaction, after_add_screen(interaction.user.id, prod, pl))
 
@@ -596,7 +630,7 @@ def product_screen(pid: str, idx: int = 0) -> ui.LayoutView:
         await edit(interaction, catalog_screen(p["categoria"]))
 
     select = Sel(cambiar, placeholder="⏱️ Elegí tu plan...", options=[
-        discord.SelectOption(label=f"{pl['nombre']}  ·  {money(pl['precio'])}", value=str(i), default=(i == idx))
+        discord.SelectOption(label=f"{pl['nombre']}  ·  {_precio_txt(pl['precio'])}", value=str(i), default=(i == idx))
         for i, pl in enumerate(p["planes"][:25])])
 
     return Screen(card(
@@ -610,8 +644,9 @@ def product_screen(pid: str, idx: int = 0) -> ui.LayoutView:
         gap(),
         ui.ActionRow(select),
         ui.ActionRow(
-            Btn(agregar, label=f"Agregar al carrito  ·  {money(plan['precio'])}", emoji="🛒",
-                style=discord.ButtonStyle.success, disabled=agotado),
+            Btn(agregar, label=(f"Agregar al carrito  ·  {money(plan['precio'])}" if plan["precio"] > 0
+                                else "Precio a definir"), emoji="🛒",
+                style=discord.ButtonStyle.success, disabled=agotado or plan["precio"] <= 0),
             Btn(volver, label="Volver", emoji="⬅️", style=discord.ButtonStyle.secondary),
         ),
         footer(),
@@ -641,10 +676,11 @@ def _caja_totales(c: dict) -> str:
     if c["cupon"]:
         filas.append((f"CUPÓN {c['cupon']} −{c['porcentaje']}%", "−" + money(c["descuento"])))
     filas.append(("TOTAL", money(c["total"])))
+    filas.append(("≈ EN PESOS", ars(c["total"])))
     w = max(len(a) for a, _ in filas)
     v = max(len(b) for _, b in filas)
     sep = "─" * (w + v + 3)
-    cuerpo = "\n".join(f"{a:<{w}}   {b:>{v}}" if a != "TOTAL" else f"{sep}\n{a:<{w}}   {b:>{v}}" for a, b in filas)
+    cuerpo = "\n".join(f"{sep}\n{a:<{w}}   {b:>{v}}" if a == "TOTAL" else f"{a:<{w}}   {b:>{v}}" for a, b in filas)
     return f"```\n{cuerpo}\n```"
 
 
@@ -727,9 +763,10 @@ async def _pagar(interaction: discord.Interaction):
         return
     for l in c["lines"]:  # verificar stock antes de abrir ticket
         p = db.get_producto(l["pid"])
-        if not p or p["stock"] < l["cantidad"]:
+        if not p or p["stock"] < l["cantidad"] or l["precio"] <= 0:
             await interaction.response.send_message(
-                view=aviso(f"❌ **{l['nombre']}** no tiene stock suficiente. Ajustá tu carrito."), ephemeral=True)
+                view=aviso(f"❌ **{l['nombre']}** no está disponible para comprar ahora. Ajustá tu carrito."),
+                ephemeral=True)
             return
 
     await interaction.response.defer()
@@ -1155,14 +1192,16 @@ async def cerrar_ticket(canal: discord.TextChannel, cerrador: discord.Member):
 #  PAGOS Y ENTREGA
 # =========================================================================== #
 def _pay_row() -> ui.ActionRow:
+    """Solo Mercado Pago y PayPal. Para sumar cripto más adelante, agregá un botón acá y "crypto" a METODOS_ACTIVOS."""
     return ui.ActionRow(
         Btn(lambda i: _elegir_pago(i, "mp"), label="Mercado Pago", emoji="💙",
             style=discord.ButtonStyle.primary, custom_id="gw:pay:mp"),
-        Btn(lambda i: _elegir_pago(i, "crypto"), label="Criptomonedas", emoji="🟠",
-            style=discord.ButtonStyle.secondary, custom_id="gw:pay:crypto"),
         Btn(lambda i: _elegir_pago(i, "paypal"), label="PayPal", emoji="🅿️",
             style=discord.ButtonStyle.primary, custom_id="gw:pay:paypal"),
     )
+
+
+METODOS_ACTIVOS = ("mp", "paypal")
 
 
 def PaymentView() -> ui.LayoutView:
@@ -1199,7 +1238,7 @@ async def _elegir_pago(interaction: discord.Interaction, key: str):
     if t.get("pagado"):
         await interaction.response.send_message(view=aviso("Esta compra ya fue confirmada ✅", ok=True), ephemeral=True)
         return
-    pago = db.load_config().get("pagos", {}).get(key)
+    pago = db.load_config().get("pagos", {}).get(key) if key in METODOS_ACTIVOS else None
     if not pago:
         await interaction.response.send_message(view=aviso("Ese método no está configurado."), ephemeral=True)
         return
@@ -1304,9 +1343,13 @@ async def _confirmar_pago(interaction: discord.Interaction):
              T(cita(f"{interaction.user.mention} te entrega el producto en breve.")),
              footer(), color=VERDE), timeout=None))
     productos = ", ".join(f"{l['cantidad']}x {l['nombre']} ({l['plan']})" for l in t["items"])
+    anunciada = await anunciar_venta(interaction.guild, t, interaction.user)
+    dm_ok = await enviar_dm_resena(interaction.guild, t)
     await log(interaction.guild, "💰 Compra confirmada", [
         ("Usuario", f"<@{t['user_id']}>"), ("Producto", productos), ("Total", money(t["total"])),
-        ("Método", t.get("metodo") or "—"), ("Staff", interaction.user.mention)], VERDE)
+        ("Método", t.get("metodo") or "—"), ("Staff", interaction.user.mention),
+        ("Anuncio de compra", "✅ publicado" if anunciada else "— (sin canal)"),
+        ("DM de reseña", "✅ enviado" if dm_ok else "⚠️ DMs cerrados")], VERDE)
 
 
 async def _entregar(interaction: discord.Interaction):
@@ -1372,6 +1415,172 @@ class EntregaModal(ui.Modal, title="📦 Entrega del producto"):
 
 
 # =========================================================================== #
+#  ANUNCIO DE COMPRAS Y RESEÑAS
+# =========================================================================== #
+SIN_PINGS = discord.AllowedMentions.none()
+
+
+def _estrellas(n: int) -> str:
+    n = max(0, min(5, int(n or 0)))
+    return "⭐" * n + "☆" * (5 - n)
+
+
+def _foto_venta(t: dict):
+    """Foto del producto comprado; si no tiene, el banner de su juego."""
+    for l in t.get("items", []):
+        p = db.get_producto(l["pid"])
+        if p:
+            return media(p.get("imagen"), p.get("thumbnail")) or img_cat(p["categoria"]) or img("banner_exito")
+    return img("banner_exito")
+
+
+async def anunciar_venta(guild: discord.Guild, t: dict, staff) -> bool:
+    """Publica la compra en el canal de compras (ventas_channel_id): quién, qué, foto y más."""
+    cfg = db.load_config()
+    ch = guild.get_channel(cfg.get("ventas_channel_id") or 0)
+    if not ch:
+        return False
+    prods = "\n\n".join(f"▸ **{l['nombre']}**  ·  {l['plan']}  ×{l['cantidad']}" for l in t.get("items", []))
+    rid = cfg.get("resenas_channel_id")
+    vista = Screen(card(
+        banner(_foto_venta(t)),
+        head(f"🛒 {neg('NUEVA COMPRA')}", f"⌁ Compra #{t['numero']:04d}  ·  <t:{int(time.time())}:R>", img("logo")),
+        gap(),
+        T(cita(f"<@{t['user_id']}> compró en **GhostWare** 🎉")),
+        line(),
+        T(f"### 📦 {neg('PRODUCTO')}\n\n{prods}"),
+        T(f"**🙋 Atendió** ❯ {staff.mention}"),
+        line(),
+        T(f"-# ⭐ ¡Gracias por confiar en GhostWare!" + (f" Contanos tu experiencia en <#{rid}>." if rid else "")),
+        footer(), color=VERDE), timeout=None)
+    try:
+        await send(ch, vista, allowed_mentions=SIN_PINGS)
+        return True
+    except discord.HTTPException:
+        return False
+
+
+def ResenaDMView(t: dict | None = None) -> ui.LayoutView:
+    """DM post-compra: calificación de 1 a 5 estrellas. Sin parámetros solo registra los botones."""
+    prods = ", ".join(l["nombre"] for l in (t or {}).get("items", []))
+    botones = [Btn(lambda i, n=n: _calificar(i, n), label=str(n), emoji="⭐",
+                   style=discord.ButtonStyle.success if n >= 4 else discord.ButtonStyle.secondary,
+                   custom_id=f"gw:rate:{n}") for n in range(1, 6)]
+    return Screen(card(
+        head(f"⭐ {neg('¡GRACIAS POR TU COMPRA!')}", f"Compra #{t['numero']:04d}" if t else "GhostWare", img("logo")),
+        gap(),
+        T(cita((f"Compraste: **{prods}**\n" if prods else "") +
+               "¿Cómo calificás tu experiencia con GhostWare?\nTocá una estrella (1 = mala · 5 = excelente).")),
+        gap(),
+        ui.ActionRow(*botones),
+        footer(), color=VIOLETA), timeout=None)
+
+
+def ResenaGraciasView(t: dict | None = None, estrellas: int = 0, publicada: bool = False) -> ui.LayoutView:
+    """DM después de calificar: invita a una reseña más detallada en el canal de reseñas."""
+    cfg = db.load_config()
+    cid = cfg.get("resenas_channel_id")
+    gid = (t or {}).get("guild_id") or cfg.get("guild_id")
+    canal = f"<#{cid}>" if cid else "el canal de reseñas"
+    if publicada:
+        cuerpo = f"¡Tu reseña fue publicada en {canal}! 💜\nGracias por ayudar a la comunidad."
+    else:
+        cuerpo = (f"Gracias por tu calificación: {_estrellas(estrellas)}\n\n"
+                  f"¿Querés dejar una **reseña más detallada**? Escribila en {canal}: "
+                  "tocá el botón y la publicamos por vos.")
+    botones = [Btn(_abrir_resena, label="Escribir reseña detallada", emoji="✍️",
+                   style=discord.ButtonStyle.primary, custom_id="gw:rev:write", disabled=publicada)]
+    if cid and gid:
+        botones.append(link_btn(f"https://discord.com/channels/{gid}/{cid}", "Ir al canal de reseñas", "📣"))
+    return Screen(card(
+        head(f"💜 {neg('¡GRACIAS!')}", "Tu opinión nos ayuda a mejorar", img("logo")),
+        gap(), T(cita(cuerpo)), gap(), ui.ActionRow(*botones), footer(), color=VERDE), timeout=None)
+
+
+async def enviar_dm_resena(guild: discord.Guild, t: dict) -> bool:
+    """Manda el DM de calificación. Devuelve False si el cliente tiene los DMs cerrados."""
+    user = await get_member(guild, t["user_id"])
+    if not user:
+        return False
+    try:
+        msg = await send(user, ResenaDMView(t))
+    except (discord.Forbidden, discord.HTTPException):
+        return False
+    db.update_ticket(t["channel_id"], resena_msg_id=msg.id, guild_id=guild.id)
+    return True
+
+
+async def _calificar(interaction: discord.Interaction, n: int):
+    t = db.ticket_por_resena_msg(interaction.message.id) if interaction.message else None
+    if not t:
+        await interaction.response.send_message(view=aviso("Esta encuesta ya no está disponible."), ephemeral=True)
+        return
+    if t.get("estrellas"):
+        await interaction.response.send_message(view=aviso("Ya calificaste esta compra. ¡Gracias! 💜", ok=True),
+                                                ephemeral=True)
+        return
+    db.update_ticket(t["channel_id"], estrellas=n, calificado_en=int(time.time()))
+    t = db.get_ticket(t["channel_id"])
+    await edit(interaction, ResenaGraciasView(t, n), keep=True)
+    guild = interaction.client.get_guild(t.get("guild_id") or 0)
+    if guild:
+        await log(guild, "⭐ Nueva calificación", [
+            ("Usuario", f"<@{t['user_id']}>"), ("Estrellas", _estrellas(n)), ("Compra", f"#{t['numero']:04d}")], VERDE)
+
+
+async def _abrir_resena(interaction: discord.Interaction):
+    t = db.ticket_por_resena_msg(interaction.message.id) if interaction.message else None
+    if not t:
+        await interaction.response.send_message(view=aviso("Esta encuesta ya no está disponible."), ephemeral=True)
+        return
+    if t.get("resena_texto"):
+        await interaction.response.send_message(view=aviso("Ya publicaste tu reseña. ¡Gracias! 💜", ok=True),
+                                                ephemeral=True)
+        return
+    await interaction.response.send_modal(ResenaModal())
+
+
+class ResenaModal(ui.Modal, title="✍️ Tu reseña"):
+    texto = ui.Label(text="Contanos tu experiencia", description="Se publica en el canal de reseñas junto a tus estrellas.",
+                     component=ui.TextInput(style=discord.TextStyle.paragraph, min_length=10, max_length=800,
+                                            placeholder="¿Cómo fue la compra, la atención y el producto?"))
+
+    async def on_submit(self, interaction: discord.Interaction):
+        t = db.ticket_por_resena_msg(interaction.message.id) if interaction.message else None
+        if not t or t.get("resena_texto"):
+            await interaction.response.send_message(view=aviso("No se pudo registrar la reseña."), ephemeral=True)
+            return
+        cfg = db.load_config()
+        guild = interaction.client.get_guild(t.get("guild_id") or 0)
+        ch = guild.get_channel(cfg.get("resenas_channel_id") or 0) if guild else None
+        if not ch:
+            await interaction.response.send_message(
+                view=aviso("El canal de reseñas todavía no está configurado. Avisale al staff."), ephemeral=True)
+            return
+        texto = self.texto.component.value.strip()
+        db.update_ticket(t["channel_id"], resena_texto=texto, resena_en=int(time.time()))
+        t = db.get_ticket(t["channel_id"])
+        prods = ", ".join(l["nombre"] for l in t.get("items", []))
+        vista = Screen(card(
+            head(f"⭐ {neg('NUEVA RESEÑA')}", _estrellas(t.get("estrellas") or 0), img("logo")),
+            gap(),
+            T(cita(texto)),
+            line(),
+            T(f"**👤 Cliente** ❯ <@{t['user_id']}>\n\n**📦 Producto** ❯ {prods}\n\n**🧾 Compra** ❯ #{t['numero']:04d}"),
+            footer(), color=VIOLETA), timeout=None)
+        try:
+            await send(ch, vista, allowed_mentions=SIN_PINGS)
+        except discord.HTTPException:
+            db.update_ticket(t["channel_id"], resena_texto=None)  # que pueda reintentar
+            await interaction.response.send_message(view=aviso("No pude publicar tu reseña. Probá de nuevo más tarde."),
+                                                    ephemeral=True)
+            return
+        await edit(interaction, ResenaGraciasView(t, t.get("estrellas") or 0, publicada=True), keep=True)
+        await log(guild, "📝 Reseña publicada", [("Usuario", f"<@{t['user_id']}>"), ("Estrellas", _estrellas(t.get("estrellas") or 0)),
+                                                  ("Compra", f"#{t['numero']:04d}"), ("Canal", ch.mention)], VIOLETA)
+
+
+# =========================================================================== #
 #  PANTALLAS DE ADMIN (las usa main.py)
 # =========================================================================== #
 def stats_screen(s: dict) -> ui.LayoutView:
@@ -1381,6 +1590,7 @@ def stats_screen(s: dict) -> ui.LayoutView:
         T(f"### 🎫 {neg('TICKETS')}\n```\nTotales    {s['total']}\nAbiertos   {s['abiertos']}\nCerrados   {s['cerrados']}\n```"),
         T(f"### 📂 {neg('POR TIPO')}\n```\nCompra     {s['buy']}\nSoporte    {s['support']}\nHWID       {s['hwid']}\n```"),
         T(f"### 💰 {neg('VENTAS')}\n```\nConfirmadas  {s['ventas']}\nIngresos     {money(s['ingresos'])}\n```"),
+        T(f"### ⭐ {neg('RESEÑAS')}\n```\nCalificaciones  {s.get('resenas', 0)}\nPromedio        {s.get('promedio', 0)} / 5\n```"),
         footer()))
 
 

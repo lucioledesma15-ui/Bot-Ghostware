@@ -1,0 +1,32 @@
+{
+  "token": "PEGA_AQUI_EL_TOKEN_DEL_BOT",
+  "guild_id": 0,
+  "staff_role_id": 0,
+  "ticket_category_id": 0,
+  "log_channel_id": 0,
+  "ventas_channel_id": 0,
+  "resenas_channel_id": 0,
+  "tutorials_channel_id": 0,
+  "cotizacion_ars": 1200,
+  "imagenes": {
+    "logo": "", "footer_icon": "", "banner_panel": "", "banner_catalogo": "", "banner_carrito": "",
+    "banner_pago": "", "banner_ticket": "", "banner_tickets": "", "banner_exito": ""
+  },
+  "pagos": {
+    "mp": {
+      "nombre": "Mercado Pago", "emoji": "💳", "titular": "NOMBRE DEL TITULAR",
+      "datos": [
+        {"label": "Alias", "valor": "TU.ALIAS.MP"},
+        {"label": "CVU", "valor": "0000000000000000000000"},
+        {"label": "Link de pago", "valor": "https://mpago.la/XXXXXXX"}
+      ]
+    },
+    "paypal": {
+      "nombre": "PayPal", "emoji": "🅿️", "titular": "",
+      "datos": [
+        {"label": "Correo PayPal", "valor": "tu-correo@ejemplo.com"},
+        {"label": "Link de pago", "valor": "https://paypal.me/TUUSUARIO"}
+      ]
+    }
+  }
+}

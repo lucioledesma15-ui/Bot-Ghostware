@@ -1,0 +1,11 @@
+# Secretos y datos del servidor: NUNCA subir a GitHub
+config.json
+.env
+data/*.json
+!data/.gitkeep
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
