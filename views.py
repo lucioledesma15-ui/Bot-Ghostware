@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import os
 import re
 import time
@@ -37,6 +38,7 @@ import database as db
 VIOLETA = 0x8A2BE2
 VERDE = 0x00FF00
 ROJO = 0xFF3B3B
+AMARILLO = 0xFFC107
 FOOTER = "GhostWare | Calidad Premium 24/7"
 
 TIPOS = {
@@ -472,6 +474,17 @@ async def _ir_carrito(interaction: discord.Interaction):
     await edit(interaction, cart_screen(interaction.user.id))
 
 
+def _prueba_social() -> str | None:
+    """'⭐ 4.9/5 · 🏆 120 ventas' si ya hay ventas (confianza para el cliente nuevo)."""
+    st = db.stats()
+    if not st["ventas"]:
+        return None
+    partes = [f"🏆 **{st['ventas']}** ventas"]
+    if st.get("resenas"):
+        partes.insert(0, f"⭐ **{st['promedio']}/5** ({st['resenas']} reseñas)")
+    return "  ·  ".join(partes)
+
+
 def menu_screen() -> ui.LayoutView:
     cats = db.categorias()
     return Screen(card(
@@ -479,6 +492,7 @@ def menu_screen() -> ui.LayoutView:
         head(f"🛒 {neg('CATÁLOGO')}", f"⌁ {sc('elegí tu juego')}", img("logo")),
         gap(),
         T(cita("Elegí un juego para ver sus productos, planes y precios.")),
+        T(f"-# {_prueba_social()}") if _prueba_social() else None,
         T("  ".join(f"`{i.get('emoji', '🎮')} {n}`" for n, i in cats.items())),
         gap(),
         ui.ActionRow(cat_select()),
@@ -1170,10 +1184,48 @@ def _textos_v2(m: discord.Message):
     return out
 
 
+CIERRE_TRAS_ENTREGA = 3600  # 1 hora
+_tareas_cierre: dict = {}
+
+
+def programar_cierre(bot, channel_id: int, cuando: int):
+    """Cierra el ticket solo a la hora indicada (sobrevive reinicios: ver reprogramar_cierres)."""
+    async def correr():
+        await asyncio.sleep(max(0, cuando - time.time()))
+        t = db.get_ticket(channel_id)
+        canal = bot.get_channel(channel_id)
+        if t and t.get("estado") == "open" and canal:
+            try:
+                await cerrar_ticket(canal, canal.guild.me)
+            except Exception:
+                logging.exception("Cierre automático falló")
+        _tareas_cierre.pop(channel_id, None)
+    if channel_id not in _tareas_cierre:
+        _tareas_cierre[channel_id] = asyncio.get_running_loop().create_task(correr())
+
+
+def reprogramar_cierres(bot):
+    for t in db.todos_los_tickets():
+        if t.get("estado") == "open" and t.get("cierre_auto"):
+            programar_cierre(bot, t["channel_id"], t["cierre_auto"])
+
+
 async def cerrar_ticket(canal: discord.TextChannel, cerrador: discord.Member):
     t = db.get_ticket(canal.id)
     data, nombre = await generar_transcript(canal, t["numero"])
     db.update_ticket(canal.id, estado="closed", cerrado_por=cerrador.id, cerrado_en=int(time.time()))
+    if t.get("entrega_clave"):  # al cerrar, el cliente se lleva su acceso por DM (evita reclamos)
+        try:
+            u = await get_member(canal.guild, t["user_id"])
+            if u:
+                await u.send(embed=make_embed(
+                    "🔒 Tu ticket se cerró · acá tenés tu acceso",
+                    f"**Compra #{t['numero']:04d}**\n\n**Tu acceso:**\n||{t['entrega_clave']}||"
+                    + (f"\n\n{t['entrega_nota']}" if t.get("entrega_nota") else "")
+                    + "\n\nGuardalo en un lugar seguro. ¡Gracias por confiar en GhostWare! 👻", VERDE))
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+        db.update_ticket(canal.id, entrega_clave=None, entrega_nota=None)  # ya no se guarda
     await canal.send(view=Screen(card(
         head("🔒 " + neg("TICKET CERRADO"), "Gracias por confiar en GhostWare"),
         gap(), T("Este canal se eliminará en **5 segundos**..."), footer(), color=ROJO), timeout=None))
@@ -1335,6 +1387,15 @@ async def _confirmar_pago(interaction: discord.Interaction):
 
     t = db.get_ticket(interaction.channel.id)
     await edit(interaction, StaffConfirmView(t, interaction.guild, t.get("metodo"), interaction.user.id), keep=True)
+    await renombrar_ticket(interaction.channel, "pagado", t["user_id"], interaction.guild)
+    rid = db.load_config().get("cliente_role_id")  # rol "Cliente" automático
+    rol = interaction.guild.get_role(int(rid)) if rid else None
+    miembro = await get_member(interaction.guild, t["user_id"]) if rol else None
+    if rol and miembro:
+        try:
+            await miembro.add_roles(rol, reason="Compra confirmada")
+        except discord.HTTPException:
+            pass
     await send(interaction.channel, Screen(
         T(f"<@{t['user_id']}>"),
         card(banner(img("banner_exito")),
@@ -1377,24 +1438,32 @@ class EntregaModal(ui.Modal, title="📦 Entrega del producto"):
             return
         clave = self.datos.component.value.strip().replace("||", "| |")
         nota = (self.nota.component.value or "").strip()
+        cierre = int(time.time()) + CIERRE_TRAS_ENTREGA
         db.update_ticket(interaction.channel.id, entregado=True, entregado_por=interaction.user.id,
-                         entregado_en=int(time.time()))
+                         entregado_en=int(time.time()), cierre_auto=cierre,
+                         entrega_clave=clave, entrega_nota=nota)  # se borra al cerrar
         t = db.get_ticket(interaction.channel.id)
         await edit(interaction, StaffConfirmView(t, interaction.guild, t.get("metodo"),
                                                  t.get("confirmado_por"), entregado=True), keep=True)
 
         tut = db.load_config().get("tutorials_channel_id")
+        productos_txt = "  ·  ".join(f"{l['nombre']} ({l['plan']})" for l in t["items"])
         await send(interaction.channel, Screen(
             T(f"<@{t['user_id']}>"),
             card(banner(img("banner_exito")),
-                 head("📦 " + neg("¡TU PEDIDO ESTÁ LISTO!"), f"Entregado por {interaction.user.display_name}", img("logo")),
-                 gap(),
-                 T(f"### 🔑 {neg('TU ACCESO')}\n||{clave}||"),
-                 T(cita(nota)) if nota else None,
+                 head("📦 " + neg("¡PEDIDO ENTREGADO!"), f"{productos_txt}  ·  por {interaction.user.display_name}", img("logo")),
                  line(),
-                 T(f"**📚 Tutoriales** ❯ <#{tut}>") if tut else None,
-                 T("-# Tocá el recuadro oculto para verlo. No compartas tus datos con nadie."),
+                 T(f"### 🔑 {neg('TU ACCESO')}\n||{clave}||" + (f"\n{cita(nota)}" if nota else "")),
+                 T("-# 🔒 Tocá el recuadro para verlo · no compartas tus datos con nadie"
+                   + (f"  ·  📚 Tutoriales: <#{tut}>" if tut else "")),
+                 line(),
+                 T(f"### ⏳ {neg('CIERRE DEL TICKET')}\n" + cita(
+                     f"Este ticket se cerrará automáticamente <t:{cierre}:R>.\n"
+                     "Probá tu producto con calma: si algo falla, escribinos acá antes del cierre.\n"
+                     "**Tu acceso también te llega por DM al cerrar**, así no lo perdés.")),
                  footer(), color=VERDE), timeout=None))
+        await renombrar_ticket(interaction.channel, "entregado", t["user_id"], interaction.guild)
+        programar_cierre(interaction.client, interaction.channel.id, cierre)
 
         try:  # copia por DM
             v = discord.ui.View()
@@ -1412,6 +1481,78 @@ class EntregaModal(ui.Modal, title="📦 Entrega del producto"):
         await log(interaction.guild, "📦 Entrega realizada", [
             ("Usuario", f"<@{t['user_id']}>"), ("Producto", productos), ("Staff", interaction.user.mention),
             ("Canal", interaction.channel.mention)], VERDE)  # la key NO se loguea
+
+
+# =========================================================================== #
+#  COMPROBANTE DE PAGO + ESTADO DEL TICKET
+# =========================================================================== #
+ESTADOS = {"pendiente": "🟡-pendiente-", "pagado": "✅-pagado-", "entregado": "📦-entregado-"}
+
+
+async def renombrar_ticket(canal, estado: str, user_id: int, guild):
+    """Cambia el nombre del canal según el estado. Discord limita 2 renombres cada 10 min: si no entra, se omite."""
+    u = await get_member(guild, user_id)
+    nombre = f"{ESTADOS[estado]}{_slug(u.name if u else str(user_id))}"[:100]
+    if canal.name == nombre:
+        return
+    try:
+        await asyncio.wait_for(canal.edit(name=nombre, reason=f"Estado del ticket: {estado}"), timeout=6)
+    except (asyncio.TimeoutError, discord.HTTPException):
+        pass
+
+
+def _es_comprobante(a: discord.Attachment) -> bool:
+    ct = (a.content_type or "").lower()
+    return ct.startswith("image/") or ct == "application/pdf" or a.filename.lower().endswith(
+        (".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf", ".heic"))
+
+
+async def procesar_mensaje(message: discord.Message):
+    """Cuando el cliente sube su comprobante: ticket -> Pendiente + tarjeta tranquilizadora + aviso al staff."""
+    if message.author.bot or not message.guild or not message.attachments:
+        return
+    t = db.get_ticket(message.channel.id)
+    if (not t or t.get("tipo") != "buy" or t.get("estado") != "open" or t.get("pagado")
+            or t.get("comprobante") or message.author.id != t["user_id"]):
+        return
+    adj = next((a for a in message.attachments if _es_comprobante(a)), None)
+    if not adj:
+        return
+    db.update_ticket(message.channel.id, comprobante=True, comprobante_en=int(time.time()), comprobante_msg=message.id)
+    try:
+        await message.add_reaction("📨")
+    except discord.HTTPException:
+        pass
+    await renombrar_ticket(message.channel, "pendiente", t["user_id"], message.guild)
+
+    rol = db.load_config().get("staff_role_id")
+    await send(message.channel, Screen(
+        card(head(f"📨 {neg('COMPROBANTE RECIBIDO')}", f"Ticket #{t['numero']:04d}  ·  Estado: 🟡 Pendiente de verificación",
+                  img("logo")),
+             gap(),
+             T(cita("Recibimos tu comprobante correctamente. 🙌\n"
+                    "Nuestro equipo ya lo está revisando: **no necesitás hacer nada más**.\n"
+                    "Te avisamos en este mismo ticket apenas se confirme el pago.")),
+             line(),
+             T("```\n✔ Comprobante recibido\n◔ Verificación del pago   ← estás acá\n○ Entrega de tu producto\n```"),
+             T("-# ⏱ Tiempo estimado: pocos minutos  ·  Atención 24/7"),
+             footer(), color=AMARILLO), timeout=None))
+    if rol:
+        await send(message.channel, Screen(T(f"<@&{rol}> 🔔 **Nuevo comprobante** de {message.author.mention} para verificar.")),
+                   allowed_mentions=discord.AllowedMentions(roles=True, users=False))
+    async def recordatorio(canal=message.channel, cid=message.channel.id, rol=rol):
+        await asyncio.sleep(600)  # 10 min
+        t2 = db.get_ticket(cid)
+        if t2 and t2.get("estado") == "open" and not t2.get("pagado"):
+            try:
+                await send(canal, Screen(T((f"<@&{rol}> " if rol else "") + "⏰ **Comprobante sin verificar hace 10 minutos.**")),
+                           allowed_mentions=discord.AllowedMentions(roles=True))
+            except discord.HTTPException:
+                pass
+    asyncio.get_running_loop().create_task(recordatorio())
+    await log(message.guild, "📨 Comprobante recibido", [
+        ("Usuario", message.author.mention), ("Canal", message.channel.mention),
+        ("Total", money(t["total"])), ("Archivo", adj.filename)], VIOLETA)
 
 
 # =========================================================================== #
@@ -1434,30 +1575,54 @@ def _foto_venta(t: dict):
     return img("banner_exito")
 
 
-async def anunciar_venta(guild: discord.Guild, t: dict, staff) -> bool:
-    """Publica la compra en el canal de compras (ventas_channel_id): quién, qué, foto y más."""
-    cfg = db.load_config()
-    ch = guild.get_channel(cfg.get("ventas_channel_id") or 0)
+def _vista_venta(t: dict) -> ui.LayoutView:
+    """Tarjeta de 'Compra aprobada' para el canal de proofs. Se edita cuando el cliente califica."""
+    prods = "\n".join(f"> **{l['nombre']}** ×{l['cantidad']}  ·  {l['plan']}" for l in t.get("items", []))
+    desc = max(0.0, float(t.get("subtotal") or t["total"]) - float(t["total"]))
+    est = t.get("estrellas")
+    calif = f"{_estrellas(est)}  **{est}/5**" if est else "```\nEsperando la calificación del cliente…\n```"
+    if t.get("resena_texto"):
+        calif += "\n" + cita(t["resena_texto"][:300])
+    return Screen(card(
+        head(f"✅ {neg('COMPRA APROBADA')}", f"Nueva venta realizada  ·  #{t['numero']:04d}", img("logo")),
+        gap(),
+        T(f"### 👤 {neg('COMPRADOR')}\n<@{t['user_id']}>"),
+        T(f"### 🛒 {neg('PRODUCTO(S)')}\n{prods}"),
+        line(),
+        T(f"**💸 Monto**\n`{money(t['total'])} USD`  ·  `{ars(t['total'])}`\n\n"
+          f"**💳 Método**\n{t.get('metodo') or '—'}\n\n"
+          f"**🎟️ Descuento**\n`{money(desc)} USD`"),
+        line(),
+        T(f"**📅 Fecha**\n<t:{t.get('confirmado_en') or int(time.time())}:F>  (<t:{t.get('confirmado_en') or int(time.time())}:R>)"),
+        T(f"**⭐ Calificación**\n{calif}"),
+        banner(_foto_venta(t)),
+        footer(), color=VERDE), timeout=None)
+
+
+async def anunciar_venta(guild: discord.Guild, t: dict, staff=None) -> bool:
+    """Publica la compra en el canal de proofs (ventas_channel_id)."""
+    ch = guild.get_channel(db.load_config().get("ventas_channel_id") or 0)
     if not ch:
         return False
-    prods = "\n\n".join(f"▸ **{l['nombre']}**  ·  {l['plan']}  ×{l['cantidad']}" for l in t.get("items", []))
-    rid = cfg.get("resenas_channel_id")
-    vista = Screen(card(
-        banner(_foto_venta(t)),
-        head(f"🛒 {neg('NUEVA COMPRA')}", f"⌁ Compra #{t['numero']:04d}  ·  <t:{int(time.time())}:R>", img("logo")),
-        gap(),
-        T(cita(f"<@{t['user_id']}> compró en **GhostWare** 🎉")),
-        line(),
-        T(f"### 📦 {neg('PRODUCTO')}\n\n{prods}"),
-        T(f"**🙋 Atendió** ❯ {staff.mention}"),
-        line(),
-        T(f"-# ⭐ ¡Gracias por confiar en GhostWare!" + (f" Contanos tu experiencia en <#{rid}>." if rid else "")),
-        footer(), color=VERDE), timeout=None)
     try:
-        await send(ch, vista, allowed_mentions=SIN_PINGS)
-        return True
+        msg = await send(ch, _vista_venta(db.get_ticket(t["channel_id"]) or t), allowed_mentions=SIN_PINGS)
     except discord.HTTPException:
         return False
+    db.update_ticket(t["channel_id"], ventas_msg_id=msg.id, ventas_ch_id=ch.id)
+    return True
+
+
+async def actualizar_anuncio(guild: discord.Guild, t: dict):
+    """Refresca la tarjeta de proofs con las estrellas / reseña del cliente."""
+    if not (guild and t.get("ventas_msg_id")):
+        return
+    try:
+        ch = guild.get_channel(t["ventas_ch_id"])
+        msg = await ch.fetch_message(t["ventas_msg_id"])
+        v = _vista_venta(t)
+        await msg.edit(view=v, attachments=_files(v), allowed_mentions=SIN_PINGS)
+    except (discord.HTTPException, AttributeError):
+        pass
 
 
 def ResenaDMView(t: dict | None = None) -> ui.LayoutView:
@@ -1523,6 +1688,7 @@ async def _calificar(interaction: discord.Interaction, n: int):
     t = db.get_ticket(t["channel_id"])
     await edit(interaction, ResenaGraciasView(t, n), keep=True)
     guild = interaction.client.get_guild(t.get("guild_id") or 0)
+    await actualizar_anuncio(guild, t)
     if guild:
         await log(guild, "⭐ Nueva calificación", [
             ("Usuario", f"<@{t['user_id']}>"), ("Estrellas", _estrellas(n)), ("Compra", f"#{t['numero']:04d}")], VERDE)
@@ -1576,6 +1742,7 @@ class ResenaModal(ui.Modal, title="✍️ Tu reseña"):
                                                     ephemeral=True)
             return
         await edit(interaction, ResenaGraciasView(t, t.get("estrellas") or 0, publicada=True), keep=True)
+        await actualizar_anuncio(guild, t)
         await log(guild, "📝 Reseña publicada", [("Usuario", f"<@{t['user_id']}>"), ("Estrellas", _estrellas(t.get("estrellas") or 0)),
                                                   ("Compra", f"#{t['numero']:04d}"), ("Canal", ch.mention)], VIOLETA)
 

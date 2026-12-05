@@ -23,6 +23,9 @@ class GhostBot(commands.Bot):
         intents.message_content = True  # necesario para que el transcript incluya el texto
         super().__init__(command_prefix=commands.when_mentioned, intents=intents)
 
+    async def on_message(self, message: discord.Message):
+        await views.procesar_mensaje(message)  # comprobantes de pago en tickets
+
     async def setup_hook(self):
         # Registrar vistas persistentes: los botones siguen funcionando tras reiniciar
         self.add_view(views.PanelView())
@@ -45,6 +48,7 @@ class GhostBot(commands.Bot):
         logging.info("Conectado como %s (%s)", self.user, self.user.id)
         await self.change_presence(status=discord.Status.online,
                                    activity=discord.Game(name="GhostWare Store · /panel"))
+        views.reprogramar_cierres(self)  # cierres automáticos pendientes tras un reinicio
 
 
 bot = GhostBot()
@@ -108,6 +112,41 @@ async def producto_autocomplete(interaction: discord.Interaction, current: str):
             out.append(app_commands.Choice(
                 name=f"{p['nombre']} ({p['categoria']}) — stock {p['stock']}"[:100], value=p["id"]))
     return out[:25]
+
+
+@bot.tree.command(name="buscar", description="Buscá un producto por nombre")
+@app_commands.describe(producto="Nombre del producto")
+@app_commands.autocomplete(producto=producto_autocomplete)
+@app_commands.guild_only()
+async def buscar(interaction: discord.Interaction, producto: str):
+    if not db.get_producto(producto):
+        await interaction.response.send_message(view=views.aviso("No encontré ese producto."), ephemeral=True)
+        return
+    await views.reply(interaction, views.product_screen(producto))
+
+
+async def plan_autocomplete(interaction: discord.Interaction, current: str):
+    p = db.get_producto(getattr(interaction.namespace, "producto", None))
+    return [app_commands.Choice(name=f"{pl['nombre']} — ${pl['precio']}"[:100], value=pl["nombre"])
+            for pl in (p["planes"] if p else []) if current.lower() in pl["nombre"].lower()][:25]
+
+
+@bot.tree.command(name="admin_precio", description="Cambiar el precio (USD) de un plan")
+@app_commands.describe(producto="Producto", plan="Plan", precio="Nuevo precio en USD")
+@app_commands.autocomplete(producto=producto_autocomplete, plan=plan_autocomplete)
+@app_commands.guild_only()
+@staff_only()
+async def admin_precio(interaction: discord.Interaction, producto: str, plan: str,
+                       precio: app_commands.Range[float, 0, 100000]):
+    antes = db.set_precio(producto, plan, precio)
+    if antes is None:
+        await interaction.response.send_message(view=views.aviso("Producto o plan no encontrado."), ephemeral=True)
+        return
+    await interaction.response.send_message(view=views.aviso(
+        f"✅ {producto} · {plan}: ${antes} → **${precio}** ({views.ars(precio)})", ok=True), ephemeral=True)
+    await views.log(interaction.guild, "💲 Precio editado", [
+        ("Producto", producto), ("Plan", plan), ("Antes", f"${antes}"), ("Ahora", f"${precio}"),
+        ("Staff", interaction.user.mention)])
 
 
 @bot.tree.command(name="admin_stock", description="Ver o editar el stock de los productos")

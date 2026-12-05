@@ -94,6 +94,21 @@ def precio_minimo(producto):
     return min(pl["precio"] for pl in producto["planes"])
 
 
+def set_precio(pid, plan, precio):
+    """Cambia el precio (USD) de un plan. Devuelve el precio anterior o None si no existe."""
+    data = cargar_productos()
+    for p in data["productos"]:
+        if p["id"] == pid:
+            for pl in p["planes"]:
+                if pl["nombre"] == plan:
+                    antes = pl["precio"]
+                    pl["precio"] = float(precio)
+                    pl.pop("precio_ars", None)
+                    _write(PRODUCTOS_PATH, data)
+                    return antes
+    return None
+
+
 def set_stock(pid, cantidad):
     data = cargar_productos()
     for p in data["productos"]:
@@ -247,6 +262,10 @@ def crear_ticket(channel_id, user_id, tipo):
     d["tickets"][str(channel_id)] = t
     _write(TICKETS_PATH, d)
     return t
+
+
+def todos_los_tickets():
+    return list(_tdata()["tickets"].values())
 
 
 def get_ticket(channel_id):

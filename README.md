@@ -8,6 +8,10 @@ Bot premium (discord.py ≥ 2.7, Components V2) para vender software y cuentas d
 - **Carrito persistente**, cupones (`cupones.json`), stock con "Agotado" y productos "Próximamente" si el precio es 0.
 - **Ticket privado** `🛒-compra-usuario` con banner GhostWare, métodos de pago con botón *Copiar*, **Confirmar pago** / **Entregar producto** (la key va por spoiler + DM y no queda en logs ni transcript).
 - **Herramientas de ticket:** reclamar, cerrar (transcript a logs), agregar usuario, DM al cliente.
+- **📨 Comprobante:** cuando el cliente sube su comprobante (imagen o PDF) en el ticket, el bot lo marca con 📨, renombra el canal a `🟡-pendiente-usuario`, le muestra una tarjeta tranquilizadora y avisa al rol staff. Al confirmar pasa a `✅-pagado-…` y al entregar a `📦-entregado-…` (Discord limita los renombres: si no entra, se omite). Requiere el intent **Message Content** activado en el Developer Portal.
+- **⏳ Cierre automático:** al entregar, el ticket avisa que se cierra en 1 hora. Al cerrarse (solo o a mano) el cliente recibe su acceso por DM y la key se borra de `data/tickets.json`. Los cierres pendientes sobreviven a reinicios.
+- **🔎 `/buscar`** (autocompletado, para todos) y **💲 `/admin_precio`** (cambia el precio de un plan sin tocar el JSON).
+- **⭐ Prueba social** en el catálogo (promedio de reseñas y ventas), **rol Cliente automático** (`cliente_role_id` en config) y **recordatorio al staff** si un comprobante lleva 10 min sin verificar.
 - **🛒 Canal de compras:** al confirmar el pago se publica quién compró, qué producto, foto y staff.
 - **⭐ Reseñas:** el cliente recibe un DM para calificar de 1 a 5 estrellas y luego puede escribir una reseña detallada que el bot publica en el canal de reseñas.
 - `/stats` (tickets, ventas, ingresos, promedio de reseñas), `/admin_stock`, `/admin_cupon`, `/admin_imagen`, `/admin_imagen_local`.
