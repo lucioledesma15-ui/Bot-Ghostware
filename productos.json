@@ -25,10 +25,16 @@
       "thumbnail": ""
     },
     "RUST": {
-      "emoji": "⚙️",
-      "descripcion": "Productos para Rust",
-      "imagen": "rust",
-      "thumbnail": ""
+  "emoji": "⚙️",
+  "descripcion": "Productos para Rust",
+  "imagen": "rust",
+  "thumbnail": ""
+},
+"PRODUCTOS GHOSTWARE": {
+  "emoji": "👻",
+  "descripcion": "Productos oficiales desarrollados por GhostWare",
+  "imagen": "ghostware",
+  "thumbnail": ""
     },
     "BLOOD STRIKE": {
       "emoji": "🩸",
@@ -259,6 +265,39 @@
         }
       ]
     },
+    {
+  "id": "ghostware-cs2-external",
+  "nombre": "Ghostware CS2 External",
+  "categoria": "PRODUCTOS GHOSTWARE",
+  "etiqueta": "GHOSTWARE ORIGINAL",
+  "descripcion": "Producto desarrollado por GhostWare para Counter-Strike 2.",
+  "caracteristicas": [
+    "Producto GhostWare",
+    "External",
+    "Soporte técnico"
+  ],
+  "imagen": "",
+  "thumbnail": "",
+  "galeria": [],
+  "stock": 10,
+  "planes": [
+    {
+      "nombre": "1 Día (Prueba)",
+      "precio": 2.5,
+      "precio_ars": 3200
+    },
+    {
+      "nombre": "1 Semana",
+      "precio": 7.0,
+      "precio_ars": 8500
+    },
+    {
+      "nombre": "1 Mes (Recomendado)",
+      "precio": 12.0,
+      "precio_ars": 16000
+      }
+    ]
+  },
     {
       "id": "battlefield-6-account",
       "nombre": "Cuenta Battlefield 6",
