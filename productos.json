@@ -395,7 +395,7 @@
       "id": "nixware",
       "nombre": "Nixware",
       "categoria": "COUNTER STRIKE",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat de alto rendimiento para CS2. Ideal para HVH.",
       "caracteristicas": [
         "Aimbot",
@@ -425,7 +425,7 @@
       "id": "midnight",
       "nombre": "Midnight",
       "categoria": "COUNTER STRIKE",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat Internal Premium. Máxima calidad y estabilidad.",
       "caracteristicas": [
         "Internal",
@@ -455,7 +455,7 @@
       "id": "memesense",
       "nombre": "Memesense",
       "categoria": "COUNTER STRIKE",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat clásico para HVH. Muy popular.",
       "caracteristicas": [
         "HVH",
@@ -485,7 +485,7 @@
       "id": "predator",
       "nombre": "Predator Systems",
       "categoria": "COUNTER STRIKE",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat External con gran funcionalidad y fácil de usar.",
       "caracteristicas": [
         "External",
@@ -661,7 +661,7 @@
       "id": "cherax",
       "nombre": "Cherax",
       "categoria": "GTA / FIVEM",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "El mejor Mod Menu para GTA V Online.",
       "caracteristicas": [
         "Standard",
@@ -687,7 +687,7 @@
       "id": "stand-mod-menu",
       "nombre": "Stand Mod Menu",
       "categoria": "GTA / FIVEM",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Mod Menu premium para GTA V Online. Seguridad y estabilidad.",
       "caracteristicas": [
         "Basic",
@@ -717,7 +717,7 @@
       "id": "ethereal-menu",
       "nombre": "Ethereal Mod Menu",
       "categoria": "GTA / FIVEM",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "La herramienta definitiva para GTA V. Precio accesible.",
       "caracteristicas": [
         "Enhanced",
@@ -743,7 +743,7 @@
       "id": "tz-project",
       "nombre": "TZ Project",
       "categoria": "GTA / FIVEM",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Software PvP para FiveM.",
       "caracteristicas": [
         "FiveM",
@@ -768,7 +768,7 @@
       "id": "redengine-executor",
       "nombre": "redENGINE Executor",
       "categoria": "GTA / FIVEM",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "El mejor ejecutor de FiveM Lua. Incluye Dumper y Aimbot.",
       "caracteristicas": [
         "Executor",
@@ -816,7 +816,7 @@
       "id": "susano-fivem",
       "nombre": "Susano FiveM",
       "categoria": "GTA / FIVEM",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Mod Menu para FiveM con Aim y ESP.",
       "caracteristicas": [
         "FiveM",
@@ -943,7 +943,7 @@
       "id": "robrun-saytus",
       "nombre": "RobRun Saytus",
       "categoria": "ROB RUN",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Rob Run con Aimbot y ESP. La mejor opción.",
       "caracteristicas": [
         "Aimbot",
@@ -977,7 +977,7 @@
       "id": "robrun-disconnect",
       "nombre": "RobRun Disconnect",
       "categoria": "ROB RUN",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Rob Run. Aimbot, ESP y World Visuals.",
       "caracteristicas": [
         "Aimbot",
@@ -1007,7 +1007,7 @@
       "id": "disconnect-rust",
       "nombre": "Disconnect Rust",
       "categoria": "RUST",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Rust con Aimbot y ESP.",
       "caracteristicas": [
         "External",
@@ -1029,7 +1029,7 @@
       "id": "klar-rust",
       "nombre": "Klar Rust",
       "categoria": "RUST",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Rust.",
       "caracteristicas": [
         "External",
@@ -1050,7 +1050,7 @@
       "id": "bloodstrike-emulador",
       "nombre": "BloodStrike Emulador",
       "categoria": "BLOOD STRIKE",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Blood Strike (Emulador).",
       "caracteristicas": [
         "Aimbot",
@@ -1075,7 +1075,7 @@
       "id": "bloodstrike-global",
       "nombre": "BloodStrike Global",
       "categoria": "BLOOD STRIKE",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Blood Strike Global.",
       "caracteristicas": [
         "Aimbot",
@@ -1133,7 +1133,7 @@
       "id": "crusader-r6",
       "nombre": "Crusader R6",
       "categoria": "RAINBOW SIX",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Rainbow Six Siege. El más usado.",
       "caracteristicas": [
         "Aimbot",
@@ -1154,7 +1154,7 @@
       "id": "r6-unlock-all",
       "nombre": "R6 Unlock All",
       "categoria": "RAINBOW SIX",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Desbloquea todo en Rainbow Six Siege.",
       "caracteristicas": [
         "Unlock All"
@@ -1174,7 +1174,7 @@
       "id": "wardogs-external",
       "nombre": "Wardogs External",
       "categoria": "WARDOS",
-      "etiqueta": "UNDETECTED",
+      "etiqueta": "REVENTA",
       "descripcion": "Cheat para Wardogs.",
       "caracteristicas": [
         "Aimbot",
@@ -1526,6 +1526,412 @@
         {
           "nombre": "1 Mes",
           "precio": 14.0
+        }
+      ]
+    },
+    {
+      "id": "ghoststrike-cs2",
+      "nombre": "GhostStrike",
+      "categoria": "PRODUCTOS GHOSTWARE",
+      "etiqueta": "PROPIO",
+      "descripcion": "Cheat propia de GhostWare para Counter-Strike 2. Aimbot, ESP y Skin Changer con actualizaciones constantes.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP",
+        "Skin Changer"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 3.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 7.5
+        },
+        {
+          "nombre": "1 Mes",
+          "precio": 14.0
+        },
+        {
+          "nombre": "3 Meses",
+          "precio": 24.0
+        },
+        {
+          "nombre": "Lifetime",
+          "precio": 38.0
+        }
+      ]
+    },
+    {
+      "id": "ghost4dead-l4d2",
+      "nombre": "Ghost4Dead",
+      "categoria": "PRODUCTOS GHOSTWARE",
+      "etiqueta": "PROPIO",
+      "descripcion": "Cheat propia de GhostWare para Left 4 Dead 2. Aimbot, ESP y herramientas para infectados.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP",
+        "Infected Tools"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 2.5
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 6.0
+        },
+        {
+          "nombre": "1 Mes",
+          "precio": 10.0
+        },
+        {
+          "nombre": "Lifetime",
+          "precio": 18.0
+        }
+      ]
+    },
+    {
+      "id": "hwid-spoofer",
+      "nombre": "HWID Spoofer",
+      "categoria": "PRODUCTOS GHOSTWARE",
+      "etiqueta": "PROPIO",
+      "descripcion": "Spoofer de HWID para evitar baneos. Compatible con los productos de GhostWare.",
+      "caracteristicas": [
+        "Spoofer",
+        "HWID",
+        "Anti-Ban"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Semana",
+          "precio": 5.0
+        },
+        {
+          "nombre": "1 Mes",
+          "precio": 15.0
+        }
+      ]
+    },
+    {
+      "id": "steam-achievements",
+      "nombre": "Steam Achievements",
+      "categoria": "PRODUCTOS GHOSTWARE",
+      "etiqueta": "PROPIO",
+      "descripcion": "Desbloqueo de logros de Steam en tu cuenta. Servicio rápido y seguro.",
+      "caracteristicas": [
+        "Logros Steam",
+        "Entrega rápida"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 2.99
+        }
+      ]
+    },
+    {
+      "id": "mta-ake",
+      "nombre": "MTA AKE",
+      "categoria": "MTA",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para MTA (Multi Theft Auto) con Aimbot y ESP.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 3.0
+        },
+        {
+          "nombre": "7 Días",
+          "precio": 8.0
+        },
+        {
+          "nombre": "15 Días",
+          "precio": 15.0
+        },
+        {
+          "nombre": "30 Días",
+          "precio": 28.0
+        }
+      ]
+    },
+    {
+      "id": "dead-by-daylight",
+      "nombre": "Dead by Daylight",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Dead by Daylight.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 5.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 12.0
+        }
+      ]
+    },
+    {
+      "id": "marvel-rivals",
+      "nombre": "Marvel Rivals",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Marvel Rivals.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 6.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 14.0
+        }
+      ]
+    },
+    {
+      "id": "red-dead-redemption-2",
+      "nombre": "Red Dead Redemption 2",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Red Dead Redemption 2.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 4.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 8.0
+        }
+      ]
+    },
+    {
+      "id": "arena-breakout",
+      "nombre": "Arena Breakout",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Arena Breakout.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 6.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 10.0
+        }
+      ]
+    },
+    {
+      "id": "arma-3",
+      "nombre": "Arma 3",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Arma 3.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 4.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 8.0
+        }
+      ]
+    },
+    {
+      "id": "point-blank",
+      "nombre": "Point Blank",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Point Blank.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 3.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 6.0
+        }
+      ]
+    },
+    {
+      "id": "free-fire",
+      "nombre": "Free Fire",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Free Fire.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 3.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 7.0
+        }
+      ]
+    },
+    {
+      "id": "mta-unk",
+      "nombre": "Multi Theft Auto UNK",
+      "categoria": "MTA",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat UNK para Multi Theft Auto.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 3.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 8.0
+        },
+        {
+          "nombre": "1 Mes",
+          "precio": 20.0
+        }
+      ]
+    },
+    {
+      "id": "pubg",
+      "nombre": "PUBG",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para PUBG.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 5.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 10.0
+        }
+      ]
+    },
+    {
+      "id": "team-fortress-2",
+      "nombre": "Team Fortress 2",
+      "categoria": "OTROS",
+      "etiqueta": "REVENTA",
+      "descripcion": "Cheat para Team Fortress 2.",
+      "caracteristicas": [
+        "Aimbot",
+        "ESP"
+      ],
+      "imagen": "",
+      "thumbnail": "",
+      "galeria": [],
+      "stock": 50,
+      "planes": [
+        {
+          "nombre": "1 Día",
+          "precio": 3.0
+        },
+        {
+          "nombre": "1 Semana",
+          "precio": 6.0
         }
       ]
     }

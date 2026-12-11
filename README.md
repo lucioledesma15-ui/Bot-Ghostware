@@ -10,6 +10,8 @@ Bot premium (discord.py ≥ 2.7, Components V2) para vender software y cuentas d
 - **Herramientas de ticket:** reclamar, cerrar (transcript a logs), agregar usuario, DM al cliente.
 - **📨 Comprobante:** cuando el cliente sube su comprobante (imagen o PDF) en el ticket, el bot lo marca con 📨, renombra el canal a `🟡-pendiente-usuario`, le muestra una tarjeta tranquilizadora y avisa al rol staff. Al confirmar pasa a `✅-pagado-…` y al entregar a `📦-entregado-…` (Discord limita los renombres: si no entra, se omite). Requiere el intent **Message Content** activado en el Developer Portal.
 - **⏳ Cierre automático:** al entregar, el ticket avisa que se cierra en 1 hora. Al cerrarse (solo o a mano) el cliente recibe su acceso por DM y la key se borra de `data/tickets.json`. Los cierres pendientes sobreviven a reinicios.
+- **🔑 Ticket de licencia:** nueva opción "Licencias" en el panel de tickets: el cliente manda una captura (selfie con un papel o foto de su escritorio), el bot la reenvía al canal privado del Staff (`verificacion_channel_id`) y el Staff le entrega la key desde el ticket.
+- **🔑 Keys:** `/entregar_key` genera (o toma del stock) una key `GW-XXXX-XXXX-XXXX`, la guarda con vencimiento en `data/licenses.json` y la manda por el ticket y por DM. `/agregar_stock` y `/stock` para administrarlas. Se sincronizan con el servidor de licencias de Railway.
 - **🔎 `/buscar`** (autocompletado, para todos) y **💲 `/admin_precio`** (cambia el precio de un plan sin tocar el JSON).
 - **⭐ Prueba social** en el catálogo (promedio de reseñas y ventas), **rol Cliente automático** (`cliente_role_id` en config) y **recordatorio al staff** si un comprobante lleva 10 min sin verificar.
 - **🛒 Canal de compras:** al confirmar el pago se publica quién compró, qué producto, foto y staff.
@@ -21,6 +23,7 @@ Bot premium (discord.py ≥ 2.7, Components V2) para vender software y cuentas d
 bot.py                código principal y comandos
 views.py              pantallas, botones y flujos
 database.py           persistencia JSON
+license_api.py        cliente del servidor de licencias (Flask en Railway)
 productos.json        categorías, productos, planes, stock
 cupones.json          cupones
 config.example.json   plantilla de configuración (copiala a config.json)
@@ -52,6 +55,8 @@ requirements.txt
 | `ventas_channel_id` | **Canal público donde se anuncia cada compra** |
 | `resenas_channel_id` | **Canal donde se publican las reseñas** |
 | `tutorials_channel_id` | Canal de tutoriales (opcional) |
+| `verificacion_channel_id` | **Canal privado del Staff** que recibe las capturas del ticket de licencia |
+| `licencias.api_url` / `licencias.api_key` | URL de tu servidor de licencias en Railway y la API key compartida |
 | `cotizacion_ars` | Pesos por dólar para mostrar el ≈ en ARS |
 | `imagenes` | Links opcionales que pisan los archivos de `imagenes/` |
 | `pagos.mp` / `pagos.paypal` | Nombre, titular y lista `datos` (alias, CVU, link de pago…) |
@@ -69,6 +74,27 @@ Activá el modo desarrollador de Discord (Ajustes → Avanzado) y click derecho 
 ## 🖼️ Imágenes (`imagenes/`)
 `ghostware.jpg` (panel, inicio de ticket) · `logo.png` · `catalogo.jpg` · `carrito.jpg` · `compra-segura.jpg` (pago) · `exito.jpg` · `soporte.jpg` · un banner por juego (`cs2`, `gta-v-fivem`, `rob-run`, `rust`, `blood-strike`, `mta`, `rainbow-six`, `call-of-duty`, `fortnite`, `cuentas`). Reemplazá el archivo con el mismo nombre para cambiarlo. Para una categoría nueva usá `imagenes/<nombre-en-minusculas-con-guiones>.jpg`. Los links de `config.json` tienen prioridad sobre los archivos.
 
+## 🔑 Licencias y verificación
+El panel **/ticket_panel** tiene la opción **Licencias**: abre un ticket privado, el cliente manda una captura (selfie con un papel donde se lea su usuario, o foto de su escritorio) y el bot la reenvía a `verificacion_channel_id` con un ping al Staff.
+
+Comandos del Staff:
+- `/entregar_key usuario producto duracion [ticket]` → genera (o usa una del stock) una key, la guarda con vencimiento y la publica en el ticket + DM.
+- `/agregar_stock producto cantidad` → precarga keys disponibles.
+- `/stock` → disponibles / entregadas / total por producto y las últimas entregas.
+- `/hwid_reset [key] [usuario]` → libera el HWID de una key (o de todas las de un usuario) para que el cliente pueda reactivarla en otra PC.
+
+Todo se guarda en `data/licenses.json`. Si el servidor de licencias no responde, la key queda marcada como no sincronizada y el bot la reintenta cada 5 minutos.
+
+**Contrato con tu Flask:**
+```
+POST {licencias.api_url}/api/licenses
+X-API-Key: {licencias.api_key}
+
+{"key": "GW-...", "product": "...", "discord_user_id": 123, "expires_at": "2026-01-10T12:00:00+00:00"}
+→ 200/201
+```
+Si tu Flask usa otra ruta o campos, se ajusta en `registrar()` de `license_api.py`.
+
 ## 🔁 Flujo
 `/panel` → juego → producto → plan → carrito (cupón) → **Pagar** → ticket → método de pago → Staff **Confirmar pago** →
   ① anuncio en el canal de compras ② DM al cliente con estrellas ③ reseña detallada en el canal de reseñas → Staff **Entregar producto**.
@@ -78,9 +104,9 @@ Activá el modo desarrollador de Discord (Ajustes → Avanzado) y click derecho 
 2. En https://railway.app → *New Project* → *Deploy from GitHub repo* → elegí el repo. Railway detecta el `Procfile` (`worker: python bot.py`).
 3. Pestaña **Variables** y agregá:
    - `DISCORD_TOKEN` = token del bot
-   - `CONFIG_JSON` = el contenido de tu config **sin el token**, en una sola línea (copiá `config.example.json`, completá IDs y pagos, quitá la clave `token` y pegalo)
+   - `CONFIG_JSON` = el contenido de tu config **sin el token**, en una sola línea (copiá `config.example.json`, completá IDs, pagos, `verificacion_channel_id` y `licencias`, quitá la clave `token` y pegalo)
    - `DATA_DIR` = `/data`
-4. Pestaña **Volumes** → *New Volume* → *Mount path* `/data`. Ahí se guardan stock, cupones, tickets, carritos y reseñas para que no se pierdan en cada deploy.
+4. Pestaña **Volumes** → *New Volume* → *Mount path* `/data`. Ahí se guardan stock, cupones, tickets, carritos, reseñas y licencias para que no se pierdan en cada deploy.
 5. *Deploy*. En *Logs* debe aparecer "Conectado como …".
 6. Si cambiás `productos.json` en GitHub después del primer deploy, borrá `productos.json` del volumen (o editá stock con `/admin_stock`): el volumen conserva la copia original.
 

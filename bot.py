@@ -5,13 +5,16 @@ Ejecutar:  python bot.py
 """
 import logging
 import os
+import time
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 import database as db
+import license_api
 import views
 
 logging.basicConfig(level=logging.INFO)
@@ -44,11 +47,35 @@ class GhostBot(commands.Bot):
         else:
             await self.tree.sync()
 
+        self.sync_licencias.start()
+
     async def on_ready(self):
         logging.info("Conectado como %s (%s)", self.user, self.user.id)
         await self.change_presence(status=discord.Status.online,
                                    activity=discord.Game(name="GhostWare Store · /panel"))
         views.reprogramar_cierres(self)  # cierres automáticos pendientes tras un reinicio
+
+    async def close(self):
+        self.sync_licencias.cancel()
+        await super().close()
+
+    # Reintenta las keys que no se pudieron registrar en el servidor de licencias.
+    @tasks.loop(minutes=5)
+    async def sync_licencias(self):
+        if not license_api.configurado():
+            return
+        for lic in db.licencias_sin_sincronizar():
+            try:
+                await license_api.registrar(key=lic["key"], producto=lic["producto"],
+                                            user_id=lic["user_id"], expira=lic["expira"])
+            except license_api.LicenseAPIError as exc:
+                logging.warning("Sincronización de licencias pendiente (%s): %s", lic["key"], exc)
+                return  # el servidor está caído: se reintenta en la próxima vuelta
+            db.marcar_sincronizada(lic["key"])
+
+    @sync_licencias.before_loop
+    async def before_sync_licencias(self):
+        await self.wait_until_ready()
 
 
 bot = GhostBot()
@@ -175,6 +202,148 @@ async def admin_stock(interaction: discord.Interaction, producto: Optional[str] 
              for p in prods]
     await interaction.response.send_message(
         view=views.texto_screen("📦 Stock", "\n\n".join(lines) or "Sin productos."), ephemeral=True)
+
+
+# --------------------------------------------------------------------------- #
+# Admin: licencias / keys
+# --------------------------------------------------------------------------- #
+DURACIONES = {"1 día": 1, "1 semana": 7, "1 mes": 30, "3 meses": 90, "1 año": 365}
+
+
+@bot.tree.command(name="entregar_key", description="Genera y entrega una key de licencia a un cliente")
+@app_commands.describe(usuario="Cliente que recibe la key", producto="Producto licenciado",
+                       duracion="Duración de la licencia",
+                       ticket="Canal del ticket (opcional si el comando se usa dentro del ticket)")
+@app_commands.choices(duracion=[app_commands.Choice(name=n, value=n) for n in DURACIONES])
+@app_commands.guild_only()
+@staff_only()
+async def entregar_key(interaction: discord.Interaction, usuario: discord.User, producto: str,
+                       duracion: app_commands.Choice[str], ticket: Optional[discord.TextChannel] = None):
+    producto = producto.strip()
+    if not producto:
+        await interaction.response.send_message("❌ El producto no puede estar vacío.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+
+    # Ticket donde publicar la key: el indicado, el actual (si es del cliente) o el abierto del cliente.
+    canal = ticket
+    if canal is None and isinstance(interaction.channel, discord.TextChannel):
+        t_actual = db.get_ticket(interaction.channel.id)
+        if t_actual and t_actual["user_id"] == usuario.id and t_actual["estado"] == "open":
+            canal = interaction.channel
+    if canal is None:
+        t_usuario = db.ticket_abierto_de_usuario(usuario.id)
+        encontrado = interaction.guild.get_channel(t_usuario["channel_id"]) if t_usuario else None
+        canal = encontrado if isinstance(encontrado, discord.TextChannel) else None
+
+    expira = datetime.now(timezone.utc) + timedelta(days=DURACIONES[duracion.value])
+    expira_iso = expira.isoformat(timespec="seconds")
+    key = db.entregar_licencia(producto=producto, user_id=usuario.id, duracion=duracion.value,
+                               expira=expira_iso, staff_id=interaction.user.id,
+                               ticket_id=canal.id if canal else None)
+
+    tarjeta = views.card(
+        views.head(f"🔑 {views.neg('TU LICENCIA')}", f"{producto}  ·  {duracion.value}", views.img("logo")),
+        views.gap(),
+        views.T(f"### 🔑 {views.neg('KEY')}\n||{key}||"),
+        views.T(f"**Producto** ❯ {producto}\n**Duración** ❯ {duracion.value}\n"
+                f"**Vence** ❯ <t:{int(expira.timestamp())}:F>"),
+        views.footer(), color=views.VERDE)
+
+    entrega_ticket = False
+    if canal is not None:
+        try:
+            await views.send(canal, views.Screen(views.T(usuario.mention), tarjeta, timeout=None))
+            entrega_ticket = True
+            db.update_ticket(canal.id, entregado=True, entregado_por=interaction.user.id,
+                             entregado_en=int(time.time()))
+        except discord.HTTPException:
+            logging.warning("No pude publicar la key en el ticket %s", canal.id)
+
+    dm_ok = True
+    try:
+        await usuario.send(embed=views.make_embed(
+            "🔑 Tu key de GhostWare",
+            f"**Producto:** {producto}\n**Duración:** {duracion.value}\n"
+            f"**Vence:** <t:{int(expira.timestamp())}:F>\n\n||{key}||", views.VERDE))
+    except (discord.Forbidden, discord.HTTPException):
+        dm_ok = False
+
+    if not license_api.configurado():
+        sync = "⚠️ Servidor de licencias sin configurar (`licencias.api_url` en config.json)."
+    else:
+        try:
+            await license_api.registrar(key=key, producto=producto, user_id=usuario.id, expira=expira_iso)
+        except license_api.LicenseAPIError as exc:
+            sync = (f"⚠️ No se pudo registrar en el servidor de licencias: {exc}\n"
+                    "Queda en cola y se reintenta cada 5 minutos.")
+        else:
+            db.marcar_sincronizada(key)
+            sync = "✅ Registrada en el servidor de licencias."
+
+    resumen = [
+        f"🔑 Key `{key}` entregada a {usuario.mention} · **{producto}** · {duracion.value}.",
+        sync,
+        "📩 DM enviado." if dm_ok else "⚠️ No se pudo enviar el DM (DMs cerrados).",
+        f"🎫 Publicada en {canal.mention}." if entrega_ticket else "⚠️ No se publicó en un ticket.",
+    ]
+    await interaction.followup.send("\n".join(resumen), ephemeral=True)
+
+
+@bot.tree.command(name="hwid_reset", description="Libera el HWID de una key para que el cliente pueda reactivarla")
+@app_commands.describe(key="Key del cliente", usuario="Opcional: resetea todas las keys de ese usuario")
+@app_commands.guild_only()
+@staff_only()
+async def hwid_reset(interaction: discord.Interaction, key: Optional[str] = None,
+                     usuario: Optional[discord.User] = None):
+    if not key and usuario is None:
+        await interaction.response.send_message("❌ Indicá una key o un usuario.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    try:
+        cantidad = await license_api.reset_hwid(
+            key=(key or "").strip().upper() or None,
+            user_id=usuario.id if usuario else None,
+        )
+    except license_api.LicenseAPIError as exc:
+        await interaction.followup.send(f"⚠️ No se pudo resetear el HWID: {exc}", ephemeral=True)
+        return
+
+    await interaction.followup.send(f"✅ HWID reseteado en {cantidad} key(s).", ephemeral=True)
+
+
+@bot.tree.command(name="stock", description="Keys disponibles y entregadas por producto")
+@app_commands.guild_only()
+@staff_only()
+async def stock(interaction: discord.Interaction):
+    por_producto, ultimas = db.resumen_licencias()
+    lineas = [f"**{prod}** · disponibles: `{r['disponibles']}` · entregadas: `{r['entregadas']}` · total: `{r['total']}`"
+              for prod, r in por_producto.items()]
+    cuerpo = "\n\n".join(lineas) or "Todavía no hay keys cargadas. Usá `/agregar_stock` para precargar."
+    if ultimas:
+        cuerpo += "\n\n### Últimas entregas\n" + "\n".join(
+            f"`{u['key']}` · <@{u['user_id']}> · vence {(u.get('expira') or '—')[:10]}" for u in ultimas)
+    await interaction.response.send_message(
+        view=views.texto_screen("🔑 Stock de licencias", cuerpo), ephemeral=True)
+
+
+@bot.tree.command(name="agregar_stock", description="Precarga keys en stock para un producto")
+@app_commands.describe(producto="Producto", cantidad="Cuántas keys generar (1-50)")
+@app_commands.guild_only()
+@staff_only()
+async def agregar_stock(interaction: discord.Interaction, producto: str,
+                        cantidad: app_commands.Range[int, 1, 50]):
+    producto = producto.strip()
+    if not producto:
+        await interaction.response.send_message("❌ El producto no puede estar vacío.", ephemeral=True)
+        return
+    keys = db.agregar_stock(producto, cantidad)
+    await interaction.response.send_message(view=views.texto_screen(
+        "🔑 Stock agregado", f"{len(keys)} keys para **{producto}**:\n```\n" + "\n".join(keys) + "\n```"),
+        ephemeral=True)
+    await views.log(interaction.guild, "🔑 Stock de keys agregado", [
+        ("Producto", producto), ("Cantidad", len(keys)), ("Staff", interaction.user.mention)])
 
 
 # --------------------------------------------------------------------------- #

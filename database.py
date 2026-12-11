@@ -13,6 +13,7 @@ un corte de luz o un crash no te deje el JSON a medias.
 """
 import json
 import os
+import secrets
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -288,6 +289,13 @@ def ticket_abierto_de(user_id, tipo):
     return None
 
 
+def ticket_abierto_de_usuario(user_id):
+    """Cualquier ticket abierto del usuario, sin importar el tipo (el más nuevo)."""
+    abiertos = [t for t in _tdata()["tickets"].values()
+                if t["user_id"] == user_id and t["estado"] == "open"]
+    return max(abiertos, key=lambda t: t["creado"], default=None)
+
+
 def compras_de(user_id, limite=5):
     """Compras confirmadas de un usuario, las más nuevas primero."""
     ts = [t for t in _tdata()["tickets"].values() if t["user_id"] == user_id and t.get("pagado")]
@@ -316,6 +324,7 @@ def stats():
         "buy": sum(1 for t in ts if t["tipo"] == "buy"),
         "support": sum(1 for t in ts if t["tipo"] == "support"),
         "hwid": sum(1 for t in ts if t["tipo"] == "hwid"),
+        "license": sum(1 for t in ts if t["tipo"] == "license"),
         "ventas": len(ventas),
         "ingresos": round(sum(t.get("total", 0) for t in ventas), 2),
     }
@@ -375,3 +384,95 @@ def limpiar_imagenes_config():
     cfg = load_config()
     cfg["imagenes"] = {k: "" for k in (cfg.get("imagenes") or {})}
     _write(CONFIG_PATH, cfg)
+
+
+# --------------------------------------------------------------------------- #
+# Licencias / keys (data/licenses.json)
+# --------------------------------------------------------------------------- #
+LICENCIAS_PATH = os.path.join(DATA_DIR, "licencias.json")
+
+# Sin O/0/I/1: las keys se dictan o se copian a mano sin ambigüedad.
+_KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def nueva_key():
+    return "GW-" + "-".join("".join(secrets.choice(_KEY_ALPHABET) for _ in range(4)) for _ in range(3))
+
+
+def _licdata():
+    return _read(LICENCIAS_PATH, {"keys": {}})
+
+
+def _guardar_lic(data):
+    _write(LICENCIAS_PATH, data)
+
+
+def _key_unica(existentes):
+    key = nueva_key()
+    while key in existentes:
+        key = nueva_key()
+    return key
+
+
+def agregar_stock(producto, cantidad):
+    """Crea `cantidad` keys sin dueño. Devuelve la lista de keys creadas."""
+    d = _licdata()
+    creadas = []
+    for _ in range(int(cantidad)):
+        key = _key_unica(d["keys"])
+        d["keys"][key] = {
+            "producto": producto, "user_id": None, "duracion": None, "expira": None,
+            "creada": int(time.time()), "entregada": None, "staff": None,
+            "ticket": None, "sincronizada": False,
+        }
+        creadas.append(key)
+    _guardar_lic(d)
+    return creadas
+
+
+def entregar_licencia(producto, user_id, duracion, expira, staff_id, ticket_id=None):
+    """Usa una key en stock del producto o genera una nueva, y la marca como entregada."""
+    d = _licdata()
+    key = next((k for k, v in d["keys"].items() if v["producto"] == producto and not v["user_id"]), None)
+    if key is None:
+        key = _key_unica(d["keys"])
+        d["keys"][key] = {"producto": producto, "creada": int(time.time())}
+    d["keys"][key].update({
+        "user_id": user_id, "duracion": duracion, "expira": expira,
+        "entregada": int(time.time()), "staff": staff_id, "ticket": ticket_id,
+        "sincronizada": False,
+    })
+    _guardar_lic(d)
+    return key
+
+
+def resumen_licencias():
+    """(por_producto, últimas entregas) para /stock."""
+    d = _licdata()
+    por_producto = {}
+    for v in d["keys"].values():
+        fila = por_producto.setdefault(v["producto"], {"disponibles": 0, "entregadas": 0, "total": 0})
+        fila["total"] += 1
+        if v.get("user_id"):
+            fila["entregadas"] += 1
+        else:
+            fila["disponibles"] += 1
+    entregadas = [{"key": k, **v} for k, v in d["keys"].items() if v.get("user_id")]
+    entregadas.sort(key=lambda x: x.get("entregada") or 0, reverse=True)
+    return por_producto, entregadas[:10]
+
+
+def licencias_sin_sincronizar():
+    return [{"key": k, **v} for k, v in _licdata()["keys"].items()
+            if v.get("user_id") and not v.get("sincronizada")]
+
+
+def marcar_sincronizada(key):
+    d = _licdata()
+    if key in d["keys"]:
+        d["keys"][key]["sincronizada"] = True
+        _guardar_lic(d)
+
+
+def get_licencia(key):
+    return _licdata()["keys"].get(key)

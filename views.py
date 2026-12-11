@@ -45,6 +45,7 @@ TIPOS = {
     "buy":     {"prefijo": "🛒-compra-",  "nombre": "Compra",     "emoji": "🛒"},
     "support": {"prefijo": "🎫-soporte-", "nombre": "Soporte",    "emoji": "🎧"},
     "hwid":    {"prefijo": "🔑-hwid-",    "nombre": "HWID Reset", "emoji": "🔑"},
+    "license": {"prefijo": "🔑-licencia-", "nombre": "Licencia",  "emoji": "🪪"},
 }
 
 PAGE_SIZE = 5  # productos por página (límite de 40 componentes por mensaje)
@@ -831,6 +832,9 @@ def TicketPanelView() -> ui.LayoutView:
         line(),
         fila("🔑 HWID Reset", "Problemas con tu hardware o necesitás un reseteo.",
              "🔑", discord.ButtonStyle.secondary, "gw:tp:hwid", _tp_hwid),
+        line(),
+        fila("🪪 Licencias | Keys", "Verificá tu identidad y recibí la key de tu producto.",
+             "🪪", discord.ButtonStyle.primary, "gw:tp:license", _tp_licencia),
         gap(),
         T("-# 🕒 Tiempo promedio de respuesta: menos de 24 horas"),
         footer(),
@@ -864,6 +868,28 @@ async def _tp_soporte(interaction: discord.Interaction):
 
 async def _tp_hwid(interaction: discord.Interaction):
     await interaction.response.send_modal(HwidModal())
+
+
+async def _tp_licencia(interaction: discord.Interaction):
+    """Ticket de licencia: el cliente verifica con una captura y el staff le entrega la key."""
+    await interaction.response.defer(ephemeral=True)
+    res = await _crear(interaction, "license")
+    if res is None:
+        return
+    canal, ticket, creado = res
+    if not creado:
+        await interaction.followup.send(view=aviso(f"Ya tenés un ticket abierto: {canal.mention}"), ephemeral=True)
+        return
+    await enviar_intro(canal, interaction.user, ticket)
+    await send(canal, Screen(card(
+        head(f"🪪 {neg('VERIFICACIÓN')}", "Paso 1 · Captura de pantalla", img("logo")),
+        gap(),
+        T(cita("Para confirmar que sos una persona real, mandá una captura en este canal:\n"
+               "una selfie con un papel donde se lea tu usuario, o una foto de tu escritorio.")),
+        T("-# La captura se reenvía al canal privado del Staff. Después te entregan tu key."),
+        footer(), color=AMARILLO), timeout=None))
+    await interaction.followup.send(
+        view=Screen(card(T(f"✅ Ticket creado: {canal.mention}"), footer(), color=VERDE)), ephemeral=True)
 
 
 AVISO_MODAL = "⚠️ Este formulario se envía al staff de GhostWare. **No compartas contraseñas** ni información confidencial."
@@ -1507,13 +1533,65 @@ def _es_comprobante(a: discord.Attachment) -> bool:
         (".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf", ".heic"))
 
 
+def _es_imagen(a: discord.Attachment) -> bool:
+    ct = (a.content_type or "").lower()
+    return ct.startswith("image/") or a.filename.lower().endswith(
+        (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic"))
+
+
+async def _reenviar_verificacion(message: discord.Message, t: dict, adjuntos):
+    """Manda las capturas del ticket de licencia al canal privado del Staff."""
+    cfg = db.load_config()
+    ch = message.guild.get_channel(cfg.get("verificacion_channel_id") or 0)
+    if not ch:
+        await message.reply(view=aviso("El canal de verificación del Staff no está configurado "
+                                       "(`verificacion_channel_id`)."))
+        return
+
+    files = []
+    for a in adjuntos[:5]:
+        try:
+            files.append(await a.to_file())
+        except discord.HTTPException:
+            continue
+    if not files:
+        await message.reply(view=aviso("No pude descargar la captura. Probá mandarla de nuevo."))
+        return
+
+    rol = cfg.get("staff_role_id")
+    e = make_embed("🪪 Verificación pendiente",
+                   f"**Cliente:** {message.author.mention} (`{message.author.id}`)\n"
+                   f"**Ticket:** {message.channel.mention}  ·  #{t['numero']:04d}", AMARILLO)
+    e.add_field(name="Capturas", value="\n".join(f.filename for f in files)[:1024], inline=False)
+    e.set_image(url=f"attachment://{files[0].filename}")
+    try:
+        await ch.send(content=(f"<@&{rol}> " if rol else "") + "nueva captura para revisar.",
+                      embed=e, files=files,
+                      allowed_mentions=discord.AllowedMentions(roles=True, users=False))
+    except discord.HTTPException:
+        await message.reply(view=aviso("No pude reenviar la captura al Staff. Avisale a un admin."))
+        return
+
+    db.update_ticket(message.channel.id, verificacion=True, verificacion_en=int(time.time()))
+    await message.reply(view=aviso("✅ Captura recibida. El Staff la revisa y te entrega tu key por acá.", ok=True))
+    await log(message.guild, "🪪 Captura de verificación", [
+        ("Usuario", message.author.mention), ("Canal", message.channel.mention),
+        ("Archivos", len(files))], AMARILLO)
+
+
 async def procesar_mensaje(message: discord.Message):
-    """Cuando el cliente sube su comprobante: ticket -> Pendiente + tarjeta tranquilizadora + aviso al staff."""
+    """Comprobantes de compra y capturas de verificación de los tickets de licencia."""
     if message.author.bot or not message.guild or not message.attachments:
         return
     t = db.get_ticket(message.channel.id)
-    if (not t or t.get("tipo") != "buy" or t.get("estado") != "open" or t.get("pagado")
-            or t.get("comprobante") or message.author.id != t["user_id"]):
+    if not t or t.get("estado") != "open" or message.author.id != t["user_id"]:
+        return
+    if t.get("tipo") == "license":
+        adjuntos = [a for a in message.attachments if _es_imagen(a)]
+        if adjuntos:
+            await _reenviar_verificacion(message, t, adjuntos)
+        return
+    if t.get("tipo") != "buy" or t.get("pagado") or t.get("comprobante"):
         return
     adj = next((a for a in message.attachments if _es_comprobante(a)), None)
     if not adj:
@@ -1755,7 +1833,7 @@ def stats_screen(s: dict) -> ui.LayoutView:
         head(f"📊 {neg('ESTADÍSTICAS')}", "Resumen de GhostWare", img("logo")),
         gap(),
         T(f"### 🎫 {neg('TICKETS')}\n```\nTotales    {s['total']}\nAbiertos   {s['abiertos']}\nCerrados   {s['cerrados']}\n```"),
-        T(f"### 📂 {neg('POR TIPO')}\n```\nCompra     {s['buy']}\nSoporte    {s['support']}\nHWID       {s['hwid']}\n```"),
+        T(f"### 📂 {neg('POR TIPO')}\n```\nCompra     {s['buy']}\nSoporte    {s['support']}\nHWID       {s['hwid']}\nLicencia   {s.get('license', 0)}\n```"),
         T(f"### 💰 {neg('VENTAS')}\n```\nConfirmadas  {s['ventas']}\nIngresos     {money(s['ingresos'])}\n```"),
         T(f"### ⭐ {neg('RESEÑAS')}\n```\nCalificaciones  {s.get('resenas', 0)}\nPromedio        {s.get('promedio', 0)} / 5\n```"),
         footer()))

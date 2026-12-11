@@ -3,12 +3,17 @@
   "guild_id": 0,
   "staff_role_id": 0,
   "ticket_category_id": 0,
+  "verificacion_channel_id": 0,
   "log_channel_id": 0,
   "ventas_channel_id": 0,
   "resenas_channel_id": 0,
   "cliente_role_id": 0,
   "tutorials_channel_id": 0,
   "cotizacion_ars": 1200,
+  "licencias": {
+    "api_url": "https://tu-servidor.up.railway.app",
+    "api_key": "CAMBIAME"
+  },
   "imagenes": {
     "logo": "", "footer_icon": "", "banner_panel": "", "banner_catalogo": "", "banner_carrito": "",
     "banner_pago": "", "banner_ticket": "", "banner_tickets": "", "banner_exito": ""
