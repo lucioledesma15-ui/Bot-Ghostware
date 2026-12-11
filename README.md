@@ -52,7 +52,8 @@ requirements.txt
 | `staff_role_id` | Rol que atiende tickets y usa los comandos admin |
 | `ticket_category_id` | Categoría donde se crean los tickets |
 | `log_channel_id` | Canal de logs del staff |
-| `ventas_channel_id` | **Canal público donde se anuncia cada compra** |
+| `proofs_channel_id` | **Canal donde se publican los proofs de compra** (tarjeta con comprador, producto, precio, estrellas y foto) |
+| `ventas_channel_id` | Canal de respaldo para los proofs si no está configurado `proofs_channel_id` |
 | `resenas_channel_id` | **Canal donde se publican las reseñas** |
 | `tutorials_channel_id` | Canal de tutoriales (opcional) |
 | `verificacion_channel_id` | **Canal privado del Staff** que recibe las capturas del ticket de licencia |

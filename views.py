@@ -1678,8 +1678,9 @@ def _vista_venta(t: dict) -> ui.LayoutView:
 
 
 async def anunciar_venta(guild: discord.Guild, t: dict, staff=None) -> bool:
-    """Publica la compra en el canal de proofs (ventas_channel_id)."""
-    ch = guild.get_channel(db.load_config().get("ventas_channel_id") or 0)
+    """Publica la compra en el canal de proofs (proofs_channel_id)."""
+    cfg = db.load_config()
+    ch = guild.get_channel(cfg.get("proofs_channel_id") or cfg.get("ventas_channel_id") or 0)
     if not ch:
         return False
     try:
